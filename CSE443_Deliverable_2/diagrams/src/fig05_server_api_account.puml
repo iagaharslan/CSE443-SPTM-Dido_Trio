@@ -1,0 +1,83 @@
+@startuml
+!include style.iuml
+!pragma layout smetana
+package RestApi <<subsystem>> {
+  class AuthController <<REST>> {
+    + register(req : RegisterRequest) : AuthResponse
+    + login(req : LoginRequest) : AuthResponse
+    + refresh(req : RefreshRequest) : AuthResponse
+    + logout(req : RefreshRequest) : void
+  }
+  class MeController <<REST>> {
+    + me() : UserDto
+    + updateProfile(req) : UserDto
+    + changePassword(req) : void
+    + logoutAll() : void
+    + deleteAccount(req) : void
+    + getPreferences() : PreferencesDto
+    + updatePreferences(req) : PreferencesDto
+  }
+  class "MissionController, SubMissionController,\nContextController, TaskController,\nNextActionController" as DomainControllers <<REST>>
+  class "InboxController, WeeklyReviewController,\nCalendarController, ReportController,\nSyncController" as PlannedControllers <<REST>>
+  class BearerTokenAuthenticationFilter <<Spring Security>> {
+    + doFilter(req, res, chain) : void
+    -- verifies HS256 JWT --
+  }
+  class GlobalExceptionHandler {
+    + handle(e : Exception) : ApiError
+  }
+}
+package AccountManagement <<subsystem>> {
+  class AuthService <<service>> {
+    + register(name, email, password) : AuthResponse
+    + login(email, password) : AuthResponse
+    + refresh(refreshToken) : AuthResponse
+    + logout(refreshToken) : void
+    + logoutEverywhere(userId) : void
+  }
+  class UserService <<service>> {
+    + me(userId) : User
+    + updateProfile(userId, req) : User
+    + changePassword(userId, old, new) : void
+    + deleteAccount(userId, password) : void
+    + getPreferences(userId) : Preferences
+    + updatePreferences(userId, req) : Preferences
+  }
+  class TokenService {
+    + createAccessToken(user) : AccessToken
+    + newRefreshTokenValue() : String
+    + refreshTokenExpiry() : Instant
+    + {static} sha256(value) : String
+  }
+  interface RefreshTokenRepository {
+    + findByTokenHash(hash) : Optional<RefreshToken>
+    + revokeFamily(familyId) : int
+    + revokeAllOfUser(userId) : int
+  }
+  interface JwtDecoder <<Spring Security, HS256>> {
+    + decode(token) : Jwt
+  }
+  class CurrentUser {
+    + id() : UUID
+  }
+  interface PasswordEncoder <<BCrypt>> {
+    + encode(raw) : String
+    + matches(raw, hash) : boolean
+  }
+  class LoginThrottle {
+    + check(email, ip) : void
+  }
+}
+AuthController ..> AuthService
+MeController ..> UserService
+AuthService --> PasswordEncoder
+AuthService --> TokenService
+AuthService --> LoginThrottle
+UserService --> PasswordEncoder
+UserService --> RefreshTokenRepository : revoke sessions
+AuthService --> RefreshTokenRepository : rotate, revoke family
+BearerTokenAuthenticationFilter ..> JwtDecoder
+MeController ..> CurrentUser
+DomainControllers ..> CurrentUser
+PlannedControllers ..> CurrentUser
+@enduml

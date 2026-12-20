@@ -1,0 +1,12 @@
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam roundCorner 4
+skinparam dpi 180
+skinparam ArrowColor black
+skinparam backgroundColor white
+hide circle
+hide empty members

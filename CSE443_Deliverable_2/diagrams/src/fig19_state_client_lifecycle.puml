@@ -1,0 +1,33 @@
+@startuml
+!include style.iuml
+[*] --> Starting
+state Starting {
+  [*] --> OpeningLocalDB
+  OpeningLocalDB --> MigratingSchema : key from OS keystore
+  MigratingSchema --> LoadingSession
+  OpeningLocalDB --> Recovering : database corrupt
+  Recovering --> LoadingSession : rebuilt from cloud copy
+}
+Starting --> SignedOut : no valid refresh token
+Starting --> Online : session valid, network available
+Starting --> Offline : session valid, no network
+SignedOut --> MissionSetup : registered (first use)
+SignedOut --> Online : signed in
+MissionSetup --> Online : first Mission Statement saved
+state Online {
+  [*] --> Idle
+  Idle --> Syncing : outbox not empty / timer 60 s / push event
+  Syncing --> Idle : acknowledged
+  Syncing --> ResolvingConflict : conflict returned
+  ResolvingConflict --> Idle : User chooses version
+}
+Online --> Offline : connection lost / server 5xx
+Offline --> Online : connection restored\n(sync outbox, FR-51)
+Online --> SignedOut : sign out / refresh token rejected
+Online --> ShuttingDown : window closed / app backgrounded
+Offline --> ShuttingDown : window closed / app backgrounded
+ShuttingDown : stop running timers and save TimeEntry
+ShuttingDown : flush pending UI edits to SQLite
+ShuttingDown : close database
+ShuttingDown --> [*]
+@enduml

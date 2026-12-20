@@ -1,0 +1,75 @@
+@startuml
+!include style.iuml
+!pragma layout smetana
+class "ClientControl::TaskControl" as TC <<control>>
+package LocalStorage <<subsystem>> {
+  interface "LocalRepository<T>" as LR {
+    + get(id : UUID) : T
+    + query(spec) : T[]
+    + save(entity : T) : void
+    + remove(id : UUID) : void
+  }
+  class SQLiteDatabase {
+    + transaction(work) : void
+    + migrate() : void
+  }
+  class ChangeOutbox {
+    + append(c : PendingChange) : void
+    + pending() : PendingChange[]
+    + acknowledge(ids) : void
+  }
+}
+package ClientSync <<subsystem>> {
+  class SyncAgent <<control>> {
+    - cursor : long
+    + push() : void
+    + pull() : void
+    + resolve(c : Conflict, keep : Side) : void
+  }
+  class ApiClient {
+    + request(method, path, body) : Response
+  }
+  class TokenStore {
+    + accessToken() : String
+    + refresh() : void
+  }
+  class ConnectivityMonitor {
+    + isOnline() : boolean
+    + onChange(listener) : void
+  }
+}
+package DeviceServices <<subsystem>> {
+  interface VoiceInput {
+    + dictate() : String
+  }
+  interface LocalNotifier {
+    + schedule(r : Reminder) : void
+    + cancel(id : UUID) : void
+  }
+  interface SecureKeyStore {
+    + getKey(alias) : bytes
+  }
+  interface DeviceCalendarAdapter <<adapter>> {
+    + readEvents(from, to) : Appointment[]
+    + writeEvent(a : Appointment) : String
+  }
+}
+TC ..> LR
+TC ..> ChangeOutbox
+TC ..> LocalNotifier
+TC ..> VoiceInput
+LR ..> SQLiteDatabase
+ChangeOutbox ..> SQLiteDatabase
+SQLiteDatabase ..> SecureKeyStore : database key
+SyncAgent --> ChangeOutbox
+SyncAgent ..> LR
+SyncAgent ..> DeviceCalendarAdapter : device calendars
+SyncAgent --> ApiClient
+SyncAgent --> ConnectivityMonitor
+ApiClient --> TokenStore
+TokenStore ..> SecureKeyStore
+note bottom of DeviceCalendarAdapter
+  Apple EventKit (iOS, macOS),
+  Android Calendar Provider (NFR-19)
+end note
+@enduml

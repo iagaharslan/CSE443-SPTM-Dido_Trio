@@ -1,0 +1,34 @@
+@startuml
+!include style.iuml
+|Container platform|
+start
+:Start sptm-api / sptm-worker container;
+|Spring Boot|
+:Load configuration and secrets\n(DB URL, KMS key, OAuth client secrets);
+:Run Flyway migrations;
+if (migration ok?) then (yes)
+  :Open connection pool to PostgreSQL;
+  :Register health endpoint /actuator/health;
+  if (profile = worker?) then (yes)
+    :Start ReminderScheduler and\nCalendarSync jobs (ShedLock);
+    :Catch up missed reminders\n(remind_at < now and not delivered);
+  else (no)
+  endif
+  |Container platform|
+  :Readiness probe succeeds,\nNginx routes traffic;
+  |Spring Boot|
+  :Serve requests;
+  |Container platform|
+  :SIGTERM (deploy / scale down);
+  |Spring Boot|
+  :Stop accepting new requests;
+  :Finish in-flight requests (max 30 s)\nand running jobs; release locks;
+  :Close connection pool;
+  stop
+else (no)
+  :Log error, exit with code 1;
+  |Container platform|
+  :Keep previous version running,\nalert operator;
+  stop
+endif
+@enduml

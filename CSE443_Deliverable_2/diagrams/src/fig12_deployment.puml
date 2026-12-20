@@ -1,0 +1,40 @@
+@startuml
+!include style.iuml
+!pragma layout smetana
+node "Desktop PC\n<<device>>\n{OS = Windows 10+ / macOS 13+ / Linux}" as PC {
+  node "Electron runtime\n<<execution environment>>" {
+    artifact "sptm-desktop\n(UserInterface, ClientControl,\nClientSync, LocalStorage)" as A1
+    database "sptm.db\n(SQLite + SQLCipher)" as DB1
+  }
+}
+node "Smartphone\n<<device>>\n{OS = Android 10+ / iOS 16+}" as PH {
+  node "Capacitor WebView\n<<execution environment>>" {
+    artifact "sptm-mobile .apk / .ipa\n(same React code base)" as A2
+    database "sptm.db\n(SQLite + SQLCipher)" as DB2
+  }
+}
+node "Cloud host\n<<device>>\n{Linux VM, Docker Engine}" as CLOUD {
+  node "Nginx\n<<reverse proxy, TLS termination>>" as NG
+  node "sptm-api\n<<container>>\n{JRE 21}" as API {
+    artifact "sptm-backend.jar\nprofile = api\n(RestApi + all application\nlogic subsystems + Persistence)" as J1
+  }
+  node "sptm-worker\n<<container>>\n{JRE 21}" as WK {
+    artifact "sptm-backend.jar\nprofile = worker\n(ReminderScheduler,\nCalendarSyncControl)" as J2
+  }
+}
+node "Database server\n<<device>>" as DBS {
+  database "PostgreSQL 16\n(encrypted volume)" as PG
+}
+node "External providers\n<<external system>>" as EXT {
+  node "Google Calendar API" as G
+  node "Microsoft Graph" as MS
+  node "iCloud CalDAV" as IC
+  node "FCM / APNs" as PUSH
+}
+PC -- NG : <<HTTPS, TLS 1.2+>>
+PH -- NG : <<HTTPS, TLS 1.2+>>
+NG -- API : <<HTTP, private network>>
+API -- PG : <<JDBC / TLS>>
+WK -- PG : <<JDBC / TLS>>
+WK -- EXT : <<HTTPS, OAuth 2.0 / CalDAV>>
+@enduml

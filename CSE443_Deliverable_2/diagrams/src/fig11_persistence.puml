@@ -1,0 +1,64 @@
+@startuml
+!include style.iuml
+!pragma layout smetana
+package Persistence <<subsystem>> {
+  interface "JpaRepository<T, UUID>" as Repo {
+    + findById(id : UUID) : Optional<T>
+    + save(entity : T) : T
+    + delete(entity : T) : void
+  }
+  interface "TaskRepository" as TaskRepository <<JpaSpecificationExecutor>> {
+    + findAll(spec : Specification<Task>) : List<Task>
+    + countBySubMissionIdAndArchivedFalseAndDeletedAtIsNull(id) : long
+    + findNextActions(userId) : List<Task>
+    + countProgress(userId) : List<TaskProgressRow>
+  }
+  class TaskSpecifications {
+    + forQuery(userId, q : TaskQuery) : Specification<Task>
+  }
+  interface "UserRepository, PreferencesRepository,\nRefreshTokenRepository, MissionStatementRepository,\nSubMissionRepository, ContextRepository,\nReminderRepository, AppointmentRepository, ..." as Others
+  interface ReportQueries {
+    + completedPerDay(userId, period) : List<Row>
+    + minutesPerSubMission(userId, period) : List<Row>
+  }
+  class EncryptedString <<AttributeConverter>> {
+    + convertToDatabaseColumn(s : String) : String
+    + convertToEntityAttribute(c : String) : String
+  }
+  abstract class AbstractEntity {
+    # id : UUID
+  }
+  abstract class AuditedEntity {
+    # createdAt : Instant
+    # updatedAt : Instant
+  }
+  abstract class VersionedEntity {
+    # version : long
+  }
+  abstract class OwnedEntity {
+    # user : User
+  }
+  abstract class SyncableEntity {
+    # deletedAt : Instant
+    # syncSeq : long
+    + markDeleted() : void
+  }
+}
+AbstractEntity <|-- AuditedEntity
+AuditedEntity <|-- VersionedEntity
+VersionedEntity <|-- OwnedEntity
+OwnedEntity <|-- SyncableEntity
+Repo <|-- TaskRepository
+Repo <|-- Others
+TaskRepository ..> TaskSpecifications
+Repo ..> AbstractEntity
+SyncableEntity ..> EncryptedString
+note bottom of SyncableEntity
+  sync_seq is set by a database
+  trigger on every insert and update
+end note
+note bottom of EncryptedString
+  AES-256-GCM, stored as
+  "enc:v1:<base64(iv | ciphertext | tag)>"
+end note
+@enduml

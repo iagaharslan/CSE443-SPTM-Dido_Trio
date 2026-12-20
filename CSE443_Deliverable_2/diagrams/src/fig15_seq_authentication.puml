@@ -1,0 +1,48 @@
+@startuml
+!include style.iuml
+hide footbox
+skinparam sequenceMessageAlign center
+actor User
+participant ":LoginView" as LV <<boundary>>
+participant ":ApiClient" as AC
+participant ":TokenStore" as TS
+participant ":AuthController" as AU
+participant ":LoginThrottle" as LT
+participant ":AuthService" as AS
+participant ":PasswordEncoder\n(BCrypt)" as PH
+participant ":TokenService" as TK
+participant ":BearerToken\nAuthenticationFilter" as JF
+participant ":TaskController" as TCo
+participant ":TaskService" as TSv
+database "PostgreSQL" as PG
+
+User -> LV : enter e-mail, password
+LV -> AC : POST /api/v1/auth/login
+AC -> AU : login(req)
+AU -> LT : check(email, ip)
+AU -> AS : login(email, password)
+AS -> PH : matches(password, hash)
+note right of PH : unknown e-mail: compared with a\ndummy hash, same response time (FR-3)
+alt credentials valid
+  AS -> TK : createAccessToken(user) (HS256, 15 min)\nnewRefreshTokenValue() (30 d)
+  AS -> PG : INSERT refresh_tokens\n(SHA-256 hash, new family)
+  AS --> AU : AuthResponse
+  AU --> AC : 200 OK + tokens
+  AC -> TS : save(tokens) (OS keystore)
+  LV --> User : show Dashboard (FR-2)
+else invalid
+  AU --> AC : 401 INVALID_CREDENTIALS
+  LV --> User : generic error (FR-3)
+end
+== later request ==
+AC -> JF : GET /api/v1/tasks/{id}\nAuthorization: Bearer jwt
+JF -> JF : verify signature and expiry
+JF -> TCo : get(id), principal = userId
+TCo -> TSv : get(CurrentUser.id(), id)
+TSv -> PG : SELECT ... WHERE id = ? AND user_id = ?
+alt row found
+  TCo --> AC : 200 OK + Task
+else no row (missing or other User's)
+  TCo --> AC : 404 NOT_FOUND (NFR-27)
+end
+@enduml

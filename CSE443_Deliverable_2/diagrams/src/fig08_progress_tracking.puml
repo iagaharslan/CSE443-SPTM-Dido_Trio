@@ -1,0 +1,34 @@
+@startuml
+!include style.iuml
+!pragma layout smetana
+package TaskManagement <<subsystem>> {
+  class Task <<entity>> {
+    + changeStatus(s : TaskStatus) : void
+  }
+}
+package MissionManagement <<subsystem>> {
+  class MissionService <<service>> {
+    + progress(userId) : MissionProgress
+  }
+}
+package ProgressTracking <<subsystem>> {
+  class TimeTrackingService <<service>> {
+    + startTimer(taskId) : TimeEntry
+    + stopTimer(entryId) : TimeEntry
+    + logManual(taskId, minutes) : TimeEntry
+  }
+  class AchievementRecorder <<listener>> {
+    + onCompleted(e : TaskCompletedEvent) : Achievement
+  }
+  class ReportService <<service>> {
+    + generate(userId, p : Period) : ProgressReport
+  }
+  class ReportControl <<control>> {
+    + build(userId, p : Period) : ProgressReport
+  }
+}
+Task ..> AchievementRecorder : publishes\nTaskCompletedEvent
+ReportService ..> ReportControl
+ReportControl ..> MissionService : progress ratios
+TimeTrackingService ..> Task
+@enduml

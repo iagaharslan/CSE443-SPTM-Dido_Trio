@@ -1,0 +1,33 @@
+@startuml
+!include style.iuml
+hide footbox
+participant ":SyncAgent" as SA <<control>>
+participant ":DeviceSyncService" as DSS
+participant ":ChangeApplier" as CA
+participant ":ChangeFeedQuery" as CL
+participant ":LocalRepository" as LR
+participant ":ConflictView" as CV <<boundary>>
+actor User
+
+SA -> DSS : POST /sync (change: update task,\nbase_version = 7)
+DSS -> CA : apply(change)
+CA -> CA : current version = 8 (edited on laptop)
+alt changed fields do not overlap
+  CA -> CA : merge fields, version = 9
+  CA --> DSS : Applied
+else same field changed on both sides
+  CA --> DSS : Conflict(local, remote)
+end
+DSS --> SA : PushResult
+SA -> DSS : GET /sync?since=1520
+DSS -> CL : changedSince(userId, 1520)
+CL --> DSS : rows with sync_seq 1521..1534\n(tombstones included)
+DSS --> SA : ChangeSet(changes, cursor = 1534)
+SA -> LR : upsert / delete rows
+opt conflicts exist
+  SA -> CV : show both versions
+  User -> CV : choose version to keep (FR-39)
+  CV -> SA : resolve(conflict, choice)
+  SA -> DSS : POST /sync (resolved change)
+end
+@enduml

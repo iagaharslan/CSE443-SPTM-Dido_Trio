@@ -1,0 +1,58 @@
+@startuml
+!include style.iuml
+!pragma layout smetana
+package CalendarIntegration <<subsystem>> {
+  class CalendarSyncService <<service>> {
+    + connect(userId, provider, authCode) : CalendarAccount
+    + disconnect(accountId) : void
+    + synchronize(accountId) : SyncResult
+    + resolveConflict(appointmentId, keep : Side) : Appointment
+    + createFollowUpTask(appointmentId) : Task
+    + importIcs(userId, file : byte[]) : int
+    + exportIcs(userId, range : Period) : byte[]
+  }
+  class CalendarSyncControl <<control>> {
+    - lastSyncToken : String
+    + run(account : CalendarAccount) : SyncResult
+  }
+  interface CalendarProviderAdapter <<adapter>> {
+    + fetchChanges(account, sinceToken) : ExternalEventPage
+    + upsertEvent(account, e : ExternalEvent) : String
+    + deleteEvent(account, externalId) : void
+    + refreshAccessToken(account) : void
+  }
+  class GoogleCalendarAdapter
+  class OutlookGraphAdapter
+  class AppleCalDavAdapter
+  class ProviderRegistry {
+    + adapterFor(p : CalendarProvider) : CalendarProviderAdapter
+  }
+  class ConflictDetector {
+    + detect(local : Appointment, remote : ExternalEvent) : Conflict
+  }
+  class EventMapper {
+    + toAppointment(e : ExternalEvent) : Appointment
+    + toExternal(a : Appointment) : ExternalEvent
+    + deadlineEvent(t : Task) : ExternalEvent
+  }
+  class OAuthTokenVault {
+    + store(accountId, tokens) : void
+    + load(accountId) : OAuthTokens
+  }
+  enum CalendarProvider <<enumeration>> {
+    GOOGLE
+    OUTLOOK
+    APPLE
+  }
+}
+CalendarSyncService <|.. CalendarSyncControl
+CalendarSyncControl --> ProviderRegistry
+CalendarSyncControl --> ConflictDetector
+CalendarSyncControl --> EventMapper
+ProviderRegistry o-- "1..*" CalendarProviderAdapter
+GoogleCalendarAdapter ..|> CalendarProviderAdapter
+OutlookGraphAdapter ..|> CalendarProviderAdapter
+AppleCalDavAdapter ..|> CalendarProviderAdapter
+CalendarProviderAdapter ..> OAuthTokenVault
+ProviderRegistry ..> CalendarProvider
+@enduml

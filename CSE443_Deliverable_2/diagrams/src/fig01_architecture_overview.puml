@@ -1,0 +1,54 @@
+@startuml
+!include style.iuml
+!pragma layout smetana
+skinparam componentStyle rectangle
+
+package "<<tier>> SPTM Client (desktop / mobile)" {
+  package "Presentation layer" as CP {
+    [UserInterface]
+  }
+  package "Client application layer" as CA {
+    [ClientControl]
+  }
+  package "Client data layer" as CD {
+    [LocalStorage]
+    [ClientSync]
+    [DeviceServices]
+  }
+}
+
+package "<<tier>> SPTM Cloud Backend (Spring Boot)" {
+  package "API layer" as SA {
+    [RestApi]
+  }
+  package "Application logic layer" as SL {
+    [AccountManagement]
+    [MissionManagement]
+    [TaskManagement]
+    [GTDWorkflow]
+    [CalendarIntegration]
+    [ProgressTracking]
+    [Notification]
+    [Synchronization]
+  }
+  package "Persistence layer" as SP {
+    [Persistence]
+  }
+}
+
+database "SQLite\n(local, encrypted)" as LDB
+database "PostgreSQL\n(cloud)" as CDB
+cloud "External services\n(Google Calendar, Microsoft Graph,\niCloud CalDAV, FCM / APNs)" as EXT
+
+[UserInterface] ..> [ClientControl]
+[ClientControl] ..> [LocalStorage]
+[ClientControl] ..> [ClientSync]
+[ClientControl] ..> [DeviceServices]
+[LocalStorage] ..> LDB
+[ClientSync] ..> [RestApi] : HTTPS / JSON\n(REST /api/v1)
+[RestApi] ..> SL
+SL ..> [Persistence]
+[Persistence] ..> CDB : JDBC / TLS
+[CalendarIntegration] ..> EXT
+[Notification] ..> EXT
+@enduml

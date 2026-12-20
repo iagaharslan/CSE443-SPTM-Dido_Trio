@@ -1,0 +1,70 @@
+@startuml
+!include style.iuml
+!pragma layout smetana
+package UserInterface <<subsystem>> {
+  class LoginView <<boundary>>
+  class DashboardView <<boundary>>
+  class InboxView <<boundary>>
+  class CoveyMatrixView <<boundary>>
+  class TaskForm <<boundary>>
+  class CalendarView <<boundary>>
+  class MissionEditorView <<boundary>>
+  class WeeklyReviewView <<boundary>>
+  class ReportView <<boundary>>
+  class SettingsView <<boundary>>
+  class ConflictView <<boundary>>
+  LoginView -[hidden]right- DashboardView
+  DashboardView -[hidden]right- InboxView
+  InboxView -[hidden]right- CoveyMatrixView
+  LoginView -[hidden]down- CalendarView
+  DashboardView -[hidden]down- MissionEditorView
+  InboxView -[hidden]down- WeeklyReviewView
+  CoveyMatrixView -[hidden]down- ReportView
+  CalendarView -[hidden]right- SettingsView
+}
+package ClientControl <<subsystem>> {
+  class AppStore {
+    - tasks : Task[]
+    - mission : MissionState
+    - preferences : Preferences
+    + dispatch(action : Action) : void
+    + subscribe(listener) : Unsubscribe
+  }
+  class TaskControl <<control>> {
+    + createTask(draft : TaskDraft) : Task
+    + updateTask(id, changes) : Task
+    + moveToQuadrant(id, q : Quadrant) : void
+    + archiveTask(id, cascade : boolean) : void
+  }
+  class InboxControl <<control>> {
+    + capture(text : String) : InboxItem
+    + process(id, d : InboxDecision) : void
+  }
+  class MissionControl <<control>> {
+    + saveVersion(text, note) : MissionVersion
+    + diff(from, to) : WordDiff[]
+  }
+  class WeeklyReviewControl <<control>> {
+    + start() : WeeklyReview
+    + nextStep(notes) : void
+  }
+  class QuadrantAdvisor {
+    + suggest(task : Task) : QuadrantSuggestion
+  }
+  class TaskFilter {
+    + apply(tasks, f : FilterState) : Task[]
+  }
+}
+TaskForm ..> TaskControl
+CoveyMatrixView ..> TaskControl
+InboxView ..> InboxControl
+MissionEditorView ..> MissionControl
+WeeklyReviewView ..> WeeklyReviewControl
+DashboardView ..> AppStore : subscribes
+InboxView ..> TaskFilter
+TaskControl --> AppStore
+InboxControl --> AppStore
+MissionControl --> AppStore
+WeeklyReviewControl --> AppStore
+TaskControl ..> QuadrantAdvisor
+@enduml

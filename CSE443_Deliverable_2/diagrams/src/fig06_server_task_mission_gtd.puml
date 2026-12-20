@@ -1,0 +1,70 @@
+@startuml
+!include style.iuml
+!pragma layout smetana
+package MissionManagement <<subsystem>> {
+  class MissionService <<service>> {
+    + get(userId) : MissionStatement
+    + save(userId, req : MissionRequest) : MissionStatement
+    + versions(userId) : MissionVersion[]
+    + progress(userId) : MissionProgress
+    + restoreVersion(userId, versionNo) : MissionStatement
+  }
+  class SubMissionService <<service>> {
+    + tree(userId) : SubMission[]
+    + get(userId, id) : SubMission
+    + create(userId, req) : SubMission
+    + update(userId, id, req) : SubMission
+    + delete(userId, id) : void
+  }
+}
+package TaskManagement <<subsystem>> {
+  class TaskService <<service>> {
+    + list(userId, q : TaskQuery) : Task[]
+    + get(userId, id) : Task
+    + create(userId, req : TaskRequest) : Task
+    + replace(userId, id, req, version) : Task
+    + patch(userId, id, req, version) : Task
+    + archive(userId, id, cascade : boolean) : void
+    + unarchive(userId, id) : void
+    + delete(userId, id, cascade : boolean) : void
+    + matrix(userId) : Map<Quadrant, Task[]>
+    + suggestQuadrant(req) : QuadrantSuggestion
+    + overrideQuadrant(userId, id, q : Quadrant) : Task
+    + nextActions(userId) : Map<Context, Task[]>
+    + addChecklistItem(userId, taskId, text) : ChecklistItem
+    + addReminder(userId, taskId, req) : Reminder
+  }
+  class ContextService <<service>> {
+    + list(userId) : Context[]
+    + create(userId, name) : Context
+    + update(userId, id, name) : Context
+    + delete(userId, id) : void
+  }
+  class Task <<entity>> {
+    + moveUnder(parent : Task) : void
+    + changeStatus(s : TaskStatus) : void
+    + overrideQuadrant(q : Quadrant) : void
+  }
+  class QuadrantSuggestionPolicy <<policy>> {
+    + suggest(dueAt, effortMin, subMission, now) : QuadrantSuggestion
+  }
+}
+package GTDWorkflow <<subsystem>> {
+  class InboxService <<service>> {
+    + capture(userId, text, source) : InboxItem
+    + countUnprocessed(userId) : int
+    + process(itemId, outcome : InboxOutcome) : InboxItem
+  }
+  class WeeklyReviewService <<service>> {
+    + startOrResume(userId) : WeeklyReview
+    + saveStep(reviewId, step, notes) : WeeklyReview
+    + complete(reviewId, notes) : WeeklyReview
+  }
+}
+TaskService ..> Task
+TaskService ..> QuadrantSuggestionPolicy
+TaskService ..> SubMissionService : verifies mission link
+InboxService ..> TaskService
+WeeklyReviewService ..> InboxService
+WeeklyReviewService ..> TaskService : next actions,\noverdue Tasks
+@enduml
