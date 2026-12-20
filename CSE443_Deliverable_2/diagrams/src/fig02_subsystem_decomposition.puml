@@ -1,0 +1,52 @@
+@startuml
+!include style.iuml
+!pragma layout smetana
+package "SPTM Client" {
+  package UserInterface <<subsystem>>
+  package ClientControl <<subsystem>>
+  package LocalStorage <<subsystem>>
+  package ClientSync <<subsystem>>
+  package DeviceServices <<subsystem>>
+}
+package "SPTM Cloud Backend" {
+  package RestApi <<subsystem>>
+  package AccountManagement <<subsystem>>
+  package MissionManagement <<subsystem>>
+  package TaskManagement <<subsystem>>
+  package GTDWorkflow <<subsystem>>
+  package CalendarIntegration <<subsystem>>
+  package ProgressTracking <<subsystem>>
+  package Notification <<subsystem>>
+  package Synchronization <<subsystem>>
+  package Persistence <<subsystem>>
+}
+UserInterface ..> ClientControl
+ClientControl ..> LocalStorage
+ClientControl ..> ClientSync
+ClientControl ..> DeviceServices
+ClientSync ..> LocalStorage
+ClientSync ..> RestApi : <<HTTPS>>
+RestApi ..> AccountManagement
+RestApi ..> MissionManagement
+RestApi ..> TaskManagement
+RestApi ..> GTDWorkflow
+RestApi ..> CalendarIntegration
+RestApi ..> ProgressTracking
+RestApi ..> Synchronization
+RestApi ..> Notification
+TaskManagement ..> MissionManagement
+TaskManagement ..> Notification
+GTDWorkflow ..> TaskManagement
+GTDWorkflow ..> ProgressTracking
+CalendarIntegration ..> TaskManagement
+ProgressTracking ..> TaskManagement
+Notification ..> AccountManagement
+Synchronization ..> Persistence
+AccountManagement ..> Persistence
+MissionManagement ..> Persistence
+TaskManagement ..> Persistence
+GTDWorkflow ..> Persistence
+CalendarIntegration ..> Persistence
+ProgressTracking ..> Persistence
+Notification ..> Persistence
+@enduml

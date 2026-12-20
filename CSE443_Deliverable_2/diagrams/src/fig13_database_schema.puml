@@ -1,0 +1,206 @@
+@startuml
+!include style.iuml
+!pragma layout smetana
+skinparam linetype ortho
+class users <<table>> {
+  PK id : uuid
+  {field} name : varchar(100)
+  {field} email : varchar(254) <<unique, case-insensitive>>
+  {field} password_hash : varchar(100)
+  {field} time_zone : varchar(64)
+  role : USER | ADMIN
+  consent_at : timestamptz
+  version : bigint
+}
+class preferences <<table>> {
+  PK,FK user_id : uuid
+  language : en | tr
+  theme : LIGHT | DARK | SYSTEM
+  default_view : LIST | MATRIX
+  {field} weekly_review_day : varchar(9)
+  weekly_review_time : time
+  notifications_enabled : boolean
+}
+class refresh_tokens <<table>> {
+  PK id : uuid
+  FK user_id : uuid
+  family_id : uuid
+  {field} token_hash : varchar(64) <<unique>>
+  {field} device_name : varchar(100)
+  expires_at : timestamptz
+  revoked_at : timestamptz
+}
+class mission_statements <<table>> {
+  PK id : uuid
+  FK user_id : uuid <<unique>>
+  text : text <<encrypted>>
+  values_answer, roles_answer,\n vision_answer : text <<encrypted>>
+  deleted_at, version, sync_seq
+}
+class mission_versions <<table>> {
+  PK id : uuid
+  FK mission_id : uuid
+  version_no : int
+  text : text <<encrypted>>
+  saved_at : timestamptz
+}
+class sub_missions <<table>> {
+  PK id : uuid
+  FK user_id : uuid
+  FK mission_id : uuid
+  FK parent_id : uuid
+  title : text <<encrypted>>
+  description : text <<encrypted>>
+  {field} status : varchar(12)
+  position : int
+  deleted_at, version, sync_seq
+}
+class contexts <<table>> {
+  PK id : uuid
+  FK user_id : uuid
+  {field} name : varchar(50)
+  deleted_at, version, sync_seq
+}
+class tasks <<table>> {
+  PK id : uuid
+  FK user_id : uuid
+  FK mission_id : uuid
+  FK sub_mission_id : uuid
+  FK parent_id : uuid
+  FK follow_up_of_id : uuid
+  title : text <<encrypted>>
+  description : text <<encrypted>>
+  location : text <<encrypted>>
+  due_at : timestamptz
+  estimated_effort_min : int
+  important : boolean
+  urgent : boolean
+  {field} quadrant : varchar(30) <<generated>>
+  quadrant_overridden : boolean
+  {field} status : varchar(12)
+  next_action : boolean
+  archived : boolean
+  archived_at, completed_at : timestamptz
+  deleted_at, version, sync_seq
+}
+class task_contexts <<table>> {
+  PK,FK task_id : uuid
+  PK,FK context_id : uuid
+}
+class checklist_items <<table>> {
+  PK id : uuid
+  FK task_id : uuid
+  text : text <<encrypted>>
+  done : boolean
+  position : int
+}
+class reminders <<table>> {
+  PK id : uuid
+  FK user_id : uuid
+  FK task_id : uuid
+  kind : ABSOLUTE | RELATIVE |\n WEEKLY_REVIEW
+  offset_minutes : int
+  remind_at : timestamptz
+  delivered : boolean
+  delivered_at : timestamptz
+  deleted_at, version, sync_seq
+}
+class inbox_items <<table>> {
+  PK id : uuid
+  FK user_id : uuid
+  FK resulting_task_id : uuid
+  content : text <<encrypted>>
+  source : TEXT | VOICE
+  captured_at : timestamptz
+  processed : boolean
+  outcome : TASK | SOMEDAY | TRASH
+  deleted_at, version, sync_seq
+}
+class weekly_reviews <<table>> {
+  PK id : uuid
+  FK user_id : uuid
+  started_at, completed_at : timestamptz
+  {field} current_step : varchar(16)
+  notes : text <<encrypted>>
+  version, sync_seq
+}
+class calendar_accounts <<table>> {
+  PK id : uuid
+  FK user_id : uuid
+  provider : GOOGLE | OUTLOOK | APPLE
+  {field} account_email : varchar(254)
+  access_token_enc,\n refresh_token_enc : text
+  token_expires_at : timestamptz
+  sync_cursor : text
+  last_sync_at : timestamptz
+  sync_enabled : boolean
+  deadline_export_enabled : boolean
+  version : bigint
+}
+class appointments <<table>> {
+  PK id : uuid
+  FK user_id : uuid
+  FK calendar_account_id : uuid
+  {field} external_id : varchar(255)
+  {field} external_etag : varchar(255)
+  title, description,\n location : text <<encrypted>>
+  start_at, end_at : timestamptz
+  all_day : boolean
+  locally_modified : boolean
+  conflict_remote : jsonb
+  deleted_at, version, sync_seq
+}
+class task_calendar_events <<table>> {
+  PK,FK task_id : uuid
+  PK,FK calendar_account_id : uuid
+  {field} external_id : varchar(255)
+  exported_at : timestamptz
+}
+class time_entries <<table>> {
+  PK id : uuid
+  FK user_id : uuid
+  FK task_id : uuid
+  started_at, ended_at : timestamptz
+  duration_seconds : bigint
+  manual : boolean
+  deleted_at, version, sync_seq
+}
+class achievements <<table>> {
+  PK id : uuid
+  FK user_id : uuid
+  FK task_id : uuid
+  FK sub_mission_id : uuid
+  title : text <<encrypted>>
+  achieved_at : timestamptz
+  note : text <<encrypted>>
+  sync_seq : bigint
+}
+users ||--|| preferences
+users ||--o{ refresh_tokens
+users ||--o| mission_statements
+mission_statements ||--o{ mission_versions
+mission_statements ||--o{ sub_missions
+sub_missions |o--o{ sub_missions : parent
+mission_statements ||--o{ tasks
+sub_missions |o--o{ tasks
+tasks |o--o{ tasks : parent
+tasks ||--o{ checklist_items
+tasks ||--o{ task_contexts
+contexts ||--o{ task_contexts
+users ||--o{ contexts
+tasks |o--o{ reminders
+users ||--o{ inbox_items
+users ||--o{ weekly_reviews
+users ||--o{ calendar_accounts
+calendar_accounts |o--o{ appointments
+appointments |o--o{ tasks : follow-up
+tasks ||--o{ task_calendar_events
+calendar_accounts ||--o{ task_calendar_events
+tasks ||--o{ time_entries
+users ||--o{ achievements
+legend bottom
+Audit columns (created_at, updated_at) are omitted. Every user-owned table has user_id ON DELETE CASCADE.
+deleted_at, version, sync_seq: tombstone, optimistic lock, change cursor (global sequence, set by trigger).
+<<encrypted>>: AES-256-GCM ciphertext stored as text "enc:v1:..."
+endlegend
+@enduml

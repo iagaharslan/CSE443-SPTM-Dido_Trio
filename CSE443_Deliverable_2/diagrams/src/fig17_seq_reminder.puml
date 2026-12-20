@@ -1,0 +1,28 @@
+@startuml
+!include style.iuml
+hide footbox
+actor "System Clock" as CLK
+participant ":ReminderScheduler" as RS <<control>>
+participant ":ReminderRepository" as RR
+participant ":UserService" as PS
+participant ":NotificationDispatcher" as ND
+participant ":PushGateway" as PG <<adapter>>
+participant ":InAppNotificationQueue" as IQ
+actor User
+
+CLK -> RS : every 30 s: pollDueReminders()
+RS -> RR : lockDue(now, 100)\nSELECT ... FOR UPDATE SKIP LOCKED
+RR --> RS : due reminders
+loop each reminder
+  RS -> PS : getPreferences(userId)
+  alt notifications enabled
+    RS -> ND : send(userId, message)
+    ND -> PG : push(deviceToken, payload) [for each device]
+    PG --> User : notification (FR-48)
+  else disabled
+    RS -> IQ : enqueue(userId, message) (FR-49)
+  end
+  RS -> RR : mark delivered_at = now
+end
+note right of RS : The row lock and the delivered_at flag make\nsure that a Reminder is sent only once even\nwhen several worker instances run.
+@enduml

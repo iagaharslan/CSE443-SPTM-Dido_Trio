@@ -1,0 +1,41 @@
+@startuml
+!include style.iuml
+hide footbox
+actor User
+participant ":TaskForm" as TF <<boundary>>
+participant ":TaskControl" as TCt <<control>>
+participant ":QuadrantAdvisor" as QA
+participant ":LocalRepository" as LR
+participant ":ChangeOutbox" as OB
+participant ":AppStore" as ST
+participant ":SyncAgent" as SA <<control>>
+participant ":DeviceSyncService" as DSS
+participant ":TaskService" as TSv
+database "PostgreSQL" as PG
+
+User -> TF : fill title, due date, effort,\nSub-mission
+TF -> TCt : suggest(draft)
+TCt -> QA : suggest(draft)
+QA --> TCt : Q1 "Due in 2 days, supports Career"
+TCt --> TF : suggestion (FR-25)
+User -> TF : Save
+TF -> TCt : createTask(draft)
+TCt -> TCt : validate (title, mission link) (FR-13)
+group SQLite transaction
+  TCt -> LR : save(task)
+  TCt -> OB : append(change: insert task)
+end
+TCt -> ST : dispatch(TaskCreated)
+ST --> TF : re-render list, matrix
+note over TCt, ST : The User sees the result at once,\nonline or offline (FR-50, NFR-9)
+...
+SA -> SA : online and outbox not empty
+SA -> OB : pending()
+SA -> DSS : POST /sync {changes}
+loop each change
+  DSS -> TSv : create(userId, req with client UUID)
+  TSv -> PG : upsert tasks by id (NFR-7);\ntrigger sets sync_seq
+end
+DSS --> SA : PushResult(accepted, conflicts, newCursor)
+SA -> OB : acknowledge(accepted ids)
+@enduml

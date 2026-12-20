@@ -1,0 +1,31 @@
+@startuml
+!include style.iuml
+!pragma layout smetana
+class "Replicated tables\n(same columns as cloud:\ntasks, sub_missions, mission_versions,\ninbox_items, contexts, appointments, ...)" as R <<table>>
+class pending_changes <<table>> {
+  PK change_id : uuid
+  entity : text
+  entity_id : uuid
+  op : text {insert, update, delete}
+  payload_json : text
+  base_version : integer
+  created_at : text
+  attempts : integer
+}
+class sync_state <<table>> {
+  PK device_id : uuid
+  server_cursor : integer
+  last_pull_at : text
+  last_push_at : text
+}
+class conflicts <<table>> {
+  PK id : uuid
+  entity : text
+  entity_id : uuid
+  local_json : text
+  remote_json : text
+  detected_at : text
+}
+R "1" -- "0..*" pending_changes : written in the\nsame transaction
+R "1" -- "0..*" conflicts
+@enduml

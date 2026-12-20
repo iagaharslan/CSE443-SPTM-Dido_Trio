@@ -1,0 +1,35 @@
+@startuml
+!include style.iuml
+!pragma layout smetana
+package Notification <<subsystem>> {
+  class ReminderScheduler <<control>> {
+    + pollDueReminders() : void
+    + scheduleWeeklyReviewPrompts() : void
+  }
+  class DeviceService <<service>> {
+    + registerDevice(userId, platform, pushToken) : void
+  }
+  interface NotificationDispatcher {
+    + send(userId, n : NotificationMessage) : void
+  }
+  interface PushGateway <<adapter>> {
+    + push(deviceToken, payload) : void
+  }
+  class FcmPushGateway
+  class ApnsPushGateway
+  class InAppNotificationQueue {
+    + enqueue(userId, n) : void
+    + drain(userId) : NotificationMessage[]
+  }
+}
+ReminderScheduler --> NotificationDispatcher
+NotificationDispatcher ..> DeviceService : push tokens
+NotificationDispatcher ..> PushGateway
+NotificationDispatcher ..> InAppNotificationQueue : notifications\ndisabled (FR-49)
+FcmPushGateway ..|> PushGateway
+ApnsPushGateway ..|> PushGateway
+note bottom of ReminderScheduler
+  Reminders are defined through
+  TaskService.addReminder (TaskManagement).
+end note
+@enduml

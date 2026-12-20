@@ -1,0 +1,34 @@
+@startuml
+!include style.iuml
+!pragma layout smetana
+package Synchronization <<subsystem>> {
+  class DeviceSyncService <<service>> {
+    + pushChanges(userId, changes : Change[]) : PushResult
+    + pullChanges(userId, cursor : long) : ChangeSet
+  }
+  class ChangeApplier {
+    + apply(c : Change) : ApplyResult
+  }
+  class FieldMerger {
+    + merge(base, local, remote) : MergeResult
+  }
+  class ChangeFeedQuery {
+    + changedSince(userId, cursor : long, upTo : long) : ChangeSet
+  }
+  class ExportService <<service>> {
+    + exportJson(userId) : byte[]
+    + exportCsv(userId) : byte[]
+  }
+}
+DeviceSyncService ..> ChangeApplier
+DeviceSyncService ..> ChangeFeedQuery
+ChangeApplier ..> FieldMerger
+note right of ChangeApplier
+  upsert by client-generated UUID;
+  compares base version with version
+end note
+note right of ChangeFeedQuery
+  rows with sync_seq > cursor,
+  tombstones included
+end note
+@enduml
