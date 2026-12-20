@@ -1,0 +1,57 @@
+spring:
+  application:
+    name: sptm-backend
+  config:
+    # Local secrets live in the git-ignored .env at the repository root (template: .env.example).
+    # Real environment variables win over the file.
+    import: "optional:file:.env[.properties],optional:file:../.env[.properties]"
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/sptm}
+    username: ${DB_USER:sptm}
+    password: ${DB_PASSWORD:sptm}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema (db/migration); Hibernate never changes it.
+      ddl-auto: none
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        # Task lists load contexts, checklist and reminders of many Tasks: batch them instead of N+1 queries.
+        default_batch_fetch_size: 50
+  flyway:
+    enabled: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: non_null
+
+server:
+  port: ${PORT:8080}
+  # Behind an HTTPS reverse proxy (NFR-20) trust X-Forwarded-* headers.
+  forward-headers-strategy: framework
+  error:
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+sptm:
+  jwt:
+    # Empty on purpose: without SPTM_JWT_SECRET and SPTM_CRYPTO_KEY the application does not start.
+    secret: ${SPTM_JWT_SECRET:}
+    access-token-ttl: ${SPTM_ACCESS_TTL:15m}
+    refresh-token-ttl: ${SPTM_REFRESH_TTL:30d}
+  crypto:
+    # base64 of 32 random bytes:  openssl rand -base64 32
+    key: ${SPTM_CRYPTO_KEY:}
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000,tauri://localhost,capacitor://localhost}

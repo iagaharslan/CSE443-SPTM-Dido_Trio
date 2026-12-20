@@ -1,0 +1,35 @@
+# Local development: `docker compose up -d db` for the database only,
+# or `docker compose up --build` for database + backend.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: sptm
+      POSTGRES_USER: sptm
+      POSTGRES_PASSWORD: sptm
+    ports:
+      - "5432:5432"
+    volumes:
+      - sptm-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sptm"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/sptm
+      DB_USER: sptm
+      DB_PASSWORD: sptm
+      # Read from the git-ignored .env next to this file (template: .env.example)
+      SPTM_JWT_SECRET: ${SPTM_JWT_SECRET:?missing - copy .env.example to .env and fill it in}
+      SPTM_CRYPTO_KEY: ${SPTM_CRYPTO_KEY:?missing - copy .env.example to .env and fill it in}
+    ports:
+      - "8080:8080"
+
+volumes:
+  sptm-db:
