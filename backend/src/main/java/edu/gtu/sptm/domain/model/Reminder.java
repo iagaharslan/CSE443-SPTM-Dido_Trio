@@ -77,8 +77,17 @@ public class Reminder extends SyncableEntity {
         }
     }
 
-    public void markDelivered() {
+    /** The next prompt to start a Weekly Review (FR-33). */
+    public static Reminder weeklyReview(User user, Instant at) {
+        Reminder r = new Reminder();
+        r.setUser(user);
+        r.kind = ReminderKind.WEEKLY_REVIEW;
+        r.remindAt = at;
+        return r;
+    }
+
+    public void markDelivered(Instant now) {
         delivered = true;
-        deliveredAt = Instant.now();
+        deliveredAt = now;
     }
 }

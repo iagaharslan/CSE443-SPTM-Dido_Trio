@@ -10,5 +10,7 @@ public interface MissionStatementRepository extends JpaRepository<MissionStateme
 
     Optional<MissionStatement> findByUserIdAndDeletedAtIsNull(UUID userId);
 
+    Optional<MissionStatement> findByIdAndUserId(UUID id, UUID userId);
+
     boolean existsByUserIdAndDeletedAtIsNull(UUID userId);
 }

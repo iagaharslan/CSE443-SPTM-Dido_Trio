@@ -54,7 +54,7 @@ public class TaskController {
         this.currentUser = currentUser;
     }
 
-    @Operation(summary = "List with filters and sorting (FR-20, FR-22, FR-23)")
+    @Operation(summary = "List with filters and sorting (FR-22, FR-23)")
     @GetMapping
     public List<TaskResponse> list(@ParameterObject TaskQuery query) {
         return tasks.list(currentUser.id(), query);
@@ -85,17 +85,17 @@ public class TaskController {
         return tasks.patch(currentUser.id(), id, patch);
     }
 
-    @Operation(summary = "Remove with all subtasks and reminders")
+    @Operation(summary = "Remove; cascade=false keeps the subtasks and moves them one level up (FR-19, FR-20)")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable UUID id) {
-        tasks.delete(currentUser.id(), id);
+    public void delete(@PathVariable UUID id, @RequestParam(defaultValue = "true") boolean cascade) {
+        tasks.delete(currentUser.id(), id, cascade);
     }
 
-    @Operation(summary = "Archive with all subtasks (FR-18)")
+    @Operation(summary = "Archive; cascade=false keeps the subtasks active, one level up (FR-18, FR-20)")
     @PostMapping("/{id}/archive")
-    public TaskResponse archive(@PathVariable UUID id) {
-        return tasks.archive(currentUser.id(), id);
+    public TaskResponse archive(@PathVariable UUID id, @RequestParam(defaultValue = "true") boolean cascade) {
+        return tasks.archive(currentUser.id(), id, cascade);
     }
 
     @Operation(summary = "Restore from the archive; 422 while the parent is archived (FR-18)")

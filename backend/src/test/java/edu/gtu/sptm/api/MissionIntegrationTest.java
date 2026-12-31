@@ -103,29 +103,42 @@ class MissionIntegrationTest extends ApiIntegrationTestBase {
 
         insertTask(s, career, TaskStatus.COMPLETED, false);
         insertTask(s, career, TaskStatus.IN_PROGRESS, false);
-        insertTask(s, career, TaskStatus.NOT_STARTED, true);   // archived unfinished: not counted
+        insertTask(s, career, TaskStatus.NOT_STARTED, true);   // archived: not counted
         insertTask(s, degree, TaskStatus.COMPLETED, false);
-        insertTask(s, degree, TaskStatus.COMPLETED, true);     // archived but completed: counted
+        insertTask(s, degree, TaskStatus.COMPLETED, true);     // archived: not counted either
         insertTask(s, null, TaskStatus.NOT_STARTED, false);    // linked to the mission only
         UUID removed = insertTask(s, health, TaskStatus.COMPLETED, false);
         jdbc.update("update tasks set deleted_at = now() where id = ?", removed);   // tombstone: not counted
 
         JsonNode p = read(getJson(s, "/api/v1/mission/progress").andExpect(status().isOk()));
-        assertThat(p.get("totalTasks").asLong()).isEqualTo(5);
-        assertThat(p.get("completedTasks").asLong()).isEqualTo(3);
-        assertThat(p.get("percent").asInt()).isEqualTo(60);
+        assertThat(p.get("totalTasks").asLong()).isEqualTo(4);
+        assertThat(p.get("completedTasks").asLong()).isEqualTo(2);
+        assertThat(p.get("percent").asInt()).isEqualTo(50);
 
         JsonNode careerNode = p.get("subMissions").get(0);
         assertThat(careerNode.get("title").asText()).isEqualTo("Career");
-        assertThat(careerNode.get("totalTasks").asLong()).isEqualTo(4);
-        assertThat(careerNode.get("completedTasks").asLong()).isEqualTo(3);
-        assertThat(careerNode.get("percent").asInt()).isEqualTo(75);
+        assertThat(careerNode.get("totalTasks").asLong()).isEqualTo(3);
+        assertThat(careerNode.get("completedTasks").asLong()).isEqualTo(2);
+        assertThat(careerNode.get("percent").asInt()).isEqualTo(66);
         JsonNode degreeNode = careerNode.get("children").get(0);
         assertThat(degreeNode.get("percent").asInt()).isEqualTo(100);
 
         JsonNode healthNode = p.get("subMissions").get(1);
         assertThat(healthNode.get("totalTasks").asLong()).isZero();
         assertThat(healthNode.get("percent").asInt()).isZero();
+    }
+
+    @Test
+    void anEarlierTextCanBeRestored() throws Exception {   // FR-8
+        Session s = signUpWithMission();
+        putJson(s, "/api/v1/mission", "{\"text\":\"Second text\"}").andExpect(status().isOk());
+
+        postJson(s, "/api/v1/mission/versions/1/restore", "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.text").value("To live with integrity"))
+                .andExpect(jsonPath("$.currentVersionNo").value(3));
+        assertThat(read(getJson(s, "/api/v1/mission/versions")).get(1).get("text").asText()).isEqualTo("Second text");
+        postJson(s, "/api/v1/mission/versions/9/restore", "").andExpect(status().isNotFound());
     }
 
     @Test

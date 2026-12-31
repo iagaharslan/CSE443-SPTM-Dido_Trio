@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: sptm
       POSTGRES_PASSWORD: sptm
     ports:
-      - "5432:5432"
+      - "${DB_PORT:-5432}:5432"
     volumes:
       - sptm-db:/var/lib/postgresql/data
     healthcheck:
@@ -28,8 +28,15 @@ services:
       # Read from the git-ignored .env next to this file (template: .env.example)
       SPTM_JWT_SECRET: ${SPTM_JWT_SECRET:?missing - copy .env.example to .env and fill it in}
       SPTM_CRYPTO_KEY: ${SPTM_CRYPTO_KEY:?missing - copy .env.example to .env and fill it in}
+      # Optional, see .env.example
+      SPTM_GOOGLE_CLIENT_ID: ${SPTM_GOOGLE_CLIENT_ID:-}
+      SPTM_GOOGLE_CLIENT_SECRET: ${SPTM_GOOGLE_CLIENT_SECRET:-}
+      SPTM_OUTLOOK_CLIENT_ID: ${SPTM_OUTLOOK_CLIENT_ID:-}
+      SPTM_OUTLOOK_CLIENT_SECRET: ${SPTM_OUTLOOK_CLIENT_SECRET:-}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      SPTM_DEMO_PASSWORD: ${SPTM_DEMO_PASSWORD:-}
     ports:
-      - "8080:8080"
+      - "${BACKEND_PORT:-8080}:8080"
 
 volumes:
   sptm-db:

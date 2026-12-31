@@ -34,7 +34,8 @@ public final class UserDtos {
 
     public record ChangePasswordRequest(
             @NotBlank String currentPassword,
-            @NotBlank @Size(min = 8, max = 72) String newPassword) {
+            @NotBlank @Size(min = 8, max = 72)
+            @Pattern(regexp = PasswordRule.REGEX, message = PasswordRule.MESSAGE) String newPassword) {
     }
 
     public record DeleteAccountRequest(@NotBlank String password) {

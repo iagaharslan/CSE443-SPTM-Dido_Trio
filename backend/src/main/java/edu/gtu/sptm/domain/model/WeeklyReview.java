@@ -52,6 +52,17 @@ public class WeeklyReview extends OwnedEntity {
         return completedAt != null;
     }
 
+    /** UC-12: the User can leave and continue at the saved step later. */
+    public void saveStep(ReviewStep step) {
+        if (isCompleted()) {
+            throw new IllegalStateException("Weekly Review is already completed");
+        }
+        if (step == ReviewStep.DONE) {
+            throw new IllegalArgumentException("Complete the Weekly Review instead of moving to DONE");
+        }
+        this.currentStep = step;
+    }
+
     public void complete(String finalNotes) {
         if (isCompleted()) {
             throw new IllegalStateException("Weekly Review is already completed");

@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /** Control object of UC-2 Define Mission Statement (FR-5 .. FR-8) and the progress view (FR-43). */
@@ -49,6 +50,12 @@ public class MissionService {
     @Transactional(readOnly = true)
     public MissionResponse get(UUID userId) {
         return toResponse(require(userId));
+    }
+
+    /** For screens that also work before a Mission Statement is defined. */
+    @Transactional(readOnly = true)
+    public Optional<MissionResponse> find(UUID userId) {
+        return missions.findByUserIdAndDeletedAtIsNull(userId).map(MissionService::toResponse);
     }
 
     /**
@@ -89,6 +96,20 @@ public class MissionService {
         }
         result.add(new MissionVersionResponse(history.size() + 1, mission.getText(), from, null, true));
         return result;
+    }
+
+    /** Makes an earlier text the current one again; the text it replaces joins the history (FR-7, FR-8). */
+    public MissionResponse restoreVersion(UUID userId, int versionNo) {
+        MissionStatement mission = require(userId);
+        if (versionNo != mission.getHistory().size() + 1) {   // restoring the current text changes nothing
+            MissionVersion version = mission.getHistory().stream()
+                    .filter(v -> v.getVersionNo() == versionNo)
+                    .findFirst()
+                    .orElseThrow(() -> ApiException.notFound("Mission Version"));
+            mission.revise(version.getText());
+        }
+        mission = missions.saveAndFlush(mission);
+        return toResponse(mission);
     }
 
     /**
@@ -154,7 +175,7 @@ public class MissionService {
                 .orElseThrow(() -> ApiException.notFound("Mission Statement"));
     }
 
-    private static MissionResponse toResponse(MissionStatement m) {
+    public static MissionResponse toResponse(MissionStatement m) {
         return new MissionResponse(m.getId(), m.getText(), m.getValuesAnswer(), m.getRolesAnswer(),
                 m.getVisionAnswer(), m.getHistory().size() + 1, m.getVersion(),
                 m.getCreatedAt(), m.getUpdatedAt());

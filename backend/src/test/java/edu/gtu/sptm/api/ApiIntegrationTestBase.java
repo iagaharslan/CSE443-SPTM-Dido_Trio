@@ -50,7 +50,7 @@ abstract class ApiIntegrationTestBase extends IntegrationTestBase {
 
     Session signUp() throws Exception {
         String body = """
-                {"name":"Ayse","email":"%s","password":"secret123","acceptPrivacyPolicy":true}
+                {"name":"Ayse","email":"%s","password":"secret123!","acceptPrivacyPolicy":true}
                 """.formatted(uniqueEmail());
         JsonNode auth = read(mvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON).content(body))

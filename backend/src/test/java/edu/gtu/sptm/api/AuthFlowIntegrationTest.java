@@ -51,7 +51,7 @@ class AuthFlowIntegrationTest extends IntegrationTestBase {
 
     @Test
     void registerReturnsTokensAndFirstTimeFlag() throws Exception {   // FR-1, FR-5 routing
-        JsonNode auth = register(uniqueEmail(), "secret123");
+        JsonNode auth = register(uniqueEmail(), "secret123!");
         assertThat(auth.get("tokenType").asText()).isEqualTo("Bearer");
         assertThat(auth.get("refreshToken").asText()).isNotBlank();
         assertThat(auth.at("/user/hasMissionStatement").asBoolean()).isFalse();
@@ -60,9 +60,9 @@ class AuthFlowIntegrationTest extends IntegrationTestBase {
     @Test
     void duplicateEmailIsRejectedCaseInsensitively() throws Exception {
         String email = uniqueEmail();
-        register(email, "secret123");
+        register(email, "secret123!");
         postJson("/api/v1/auth/register", """
-                {"name":"X","email":"%s","password":"secret123","acceptPrivacyPolicy":true}
+                {"name":"X","email":"%s","password":"secret123!","acceptPrivacyPolicy":true}
                 """.formatted(email.toUpperCase()))
                 .andExpect(status().isConflict());
     }
@@ -83,14 +83,14 @@ class AuthFlowIntegrationTest extends IntegrationTestBase {
     @Test
     void loginErrorDoesNotRevealWhichCredentialWasWrong() throws Exception {   // FR-3
         String email = uniqueEmail();
-        register(email, "secret123");
+        register(email, "secret123!");
 
         String wrongPassword = postJson("/api/v1/auth/login", """
                 {"email":"%s","password":"wrong-pass"}""".formatted(email))
                 .andExpect(status().isUnauthorized())
                 .andReturn().getResponse().getContentAsString();
         String unknownEmail = postJson("/api/v1/auth/login", """
-                {"email":"%s","password":"secret123"}""".formatted(uniqueEmail()))
+                {"email":"%s","password":"secret123!"}""".formatted(uniqueEmail()))
                 .andExpect(status().isUnauthorized())
                 .andReturn().getResponse().getContentAsString();
 
@@ -101,9 +101,9 @@ class AuthFlowIntegrationTest extends IntegrationTestBase {
     @Test
     void loginWithCorrectCredentialsOpensProtectedApi() throws Exception {   // FR-2
         String email = uniqueEmail();
-        register(email, "secret123");
+        register(email, "secret123!");
         JsonNode auth = json.readTree(postJson("/api/v1/auth/login", """
-                {"email":"%s","password":"secret123"}""".formatted(email.toUpperCase()))
+                {"email":"%s","password":"secret123!"}""".formatted(email.toUpperCase()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
 
@@ -123,7 +123,7 @@ class AuthFlowIntegrationTest extends IntegrationTestBase {
 
     @Test
     void refreshTokenIsRotatedAndReuseRevokesTheLogin() throws Exception {
-        JsonNode first = register(uniqueEmail(), "secret123");
+        JsonNode first = register(uniqueEmail(), "secret123!");
         String oldRefresh = first.get("refreshToken").asText();
 
         JsonNode second = json.readTree(postJson("/api/v1/auth/refresh",
@@ -142,7 +142,7 @@ class AuthFlowIntegrationTest extends IntegrationTestBase {
 
     @Test
     void logoutInvalidatesRefreshToken() throws Exception {
-        JsonNode auth = register(uniqueEmail(), "secret123");
+        JsonNode auth = register(uniqueEmail(), "secret123!");
         String refresh = "{\"refreshToken\":\"" + auth.get("refreshToken").asText() + "\"}";
         postJson("/api/v1/auth/logout", refresh).andExpect(status().isNoContent());
         postJson("/api/v1/auth/refresh", refresh).andExpect(status().isUnauthorized());
@@ -150,7 +150,7 @@ class AuthFlowIntegrationTest extends IntegrationTestBase {
 
     @Test
     void preferencesHaveDefaultsAndCanBeUpdated() throws Exception {   // FR-4
-        JsonNode auth = register(uniqueEmail(), "secret123");
+        JsonNode auth = register(uniqueEmail(), "secret123!");
 
         mvc.perform(get("/api/v1/me/preferences").header("Authorization", bearer(auth)))
                 .andExpect(status().isOk())
@@ -175,7 +175,7 @@ class AuthFlowIntegrationTest extends IntegrationTestBase {
 
     @Test
     void invalidTimeZoneIsRejected() throws Exception {
-        JsonNode auth = register(uniqueEmail(), "secret123");
+        JsonNode auth = register(uniqueEmail(), "secret123!");
         mvc.perform(put("/api/v1/me").header("Authorization", bearer(auth))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Ayse\",\"timeZone\":\"Mars/Olympus\"}"))
@@ -186,31 +186,31 @@ class AuthFlowIntegrationTest extends IntegrationTestBase {
     @Test
     void changingPasswordSignsOutOtherDevices() throws Exception {
         String email = uniqueEmail();
-        JsonNode auth = register(email, "secret123");
+        JsonNode auth = register(email, "secret123!");
         mvc.perform(post("/api/v1/me/password").header("Authorization", bearer(auth))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"currentPassword\":\"secret123\",\"newPassword\":\"newsecret456\"}"))
+                        .content("{\"currentPassword\":\"secret123!\",\"newPassword\":\"newsecret456!\"}"))
                 .andExpect(status().isNoContent());
 
         postJson("/api/v1/auth/refresh", "{\"refreshToken\":\"" + auth.get("refreshToken").asText() + "\"}")
                 .andExpect(status().isUnauthorized());
-        postJson("/api/v1/auth/login", "{\"email\":\"%s\",\"password\":\"newsecret456\"}".formatted(email))
+        postJson("/api/v1/auth/login", "{\"email\":\"%s\",\"password\":\"newsecret456!\"}".formatted(email))
                 .andExpect(status().isOk());
     }
 
     @Test
     void deletingAccountErasesItAndNeedsPassword() throws Exception {   // NFR-25
         String email = uniqueEmail();
-        JsonNode auth = register(email, "secret123");
+        JsonNode auth = register(email, "secret123!");
 
         mvc.perform(delete("/api/v1/me").header("Authorization", bearer(auth))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"wrong\"}"))
                 .andExpect(status().isBadRequest());
         mvc.perform(delete("/api/v1/me").header("Authorization", bearer(auth))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"secret123\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"secret123!\"}"))
                 .andExpect(status().isNoContent());
 
-        postJson("/api/v1/auth/login", "{\"email\":\"%s\",\"password\":\"secret123\"}".formatted(email))
+        postJson("/api/v1/auth/login", "{\"email\":\"%s\",\"password\":\"secret123!\"}".formatted(email))
                 .andExpect(status().isUnauthorized());
         // The still-unexpired access token no longer works for the deleted account.
         mvc.perform(get("/api/v1/me").header("Authorization", bearer(auth)))
@@ -219,8 +219,31 @@ class AuthFlowIntegrationTest extends IntegrationTestBase {
 
     @Test
     void unknownUrlGives404NotServerError() throws Exception {
-        JsonNode auth = register(uniqueEmail(), "secret123");
+        JsonNode auth = register(uniqueEmail(), "secret123!");
         mvc.perform(get("/api/v1/does-not-exist").header("Authorization", bearer(auth)))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void passwordNeedsADigitAndASymbol() throws Exception {   // SDD 3.5.2
+        for (String weak : new String[]{"longenough", "longenough1", "longenough!"}) {
+            postJson("/api/v1/auth/register", """
+                    {"name":"X","email":"%s","password":"%s","acceptPrivacyPolicy":true}""".formatted(uniqueEmail(), weak))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors.password").exists());
+        }
+    }
+
+    @Test
+    void tooManyFailedLoginsAreRefusedEvenWithTheRightPassword() throws Exception {   // SDD 3.5.2
+        String email = uniqueEmail();
+        register(email, "secret123!");
+        String wrong = "{\"email\":\"%s\",\"password\":\"nope\"}".formatted(email);
+        for (int i = 0; i < 5; i++) {
+            postJson("/api/v1/auth/login", wrong).andExpect(status().isUnauthorized());
+        }
+        postJson("/api/v1/auth/login", "{\"email\":\"%s\",\"password\":\"secret123!\"}".formatted(email))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"));
     }
 }

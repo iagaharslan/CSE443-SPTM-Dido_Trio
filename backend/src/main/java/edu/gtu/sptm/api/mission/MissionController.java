@@ -15,6 +15,8 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -53,6 +55,12 @@ public class MissionController {
     @GetMapping("/versions")
     public List<MissionVersionResponse> versions() {
         return missions.versions(currentUser.id());
+    }
+
+    @Operation(summary = "Make an earlier text the current one again; the history is kept (FR-8)")
+    @PostMapping("/versions/{versionNo}/restore")
+    public MissionResponse restore(@PathVariable int versionNo) {
+        return missions.restoreVersion(currentUser.id(), versionNo);
     }
 
     @Operation(summary = "Completed share of Tasks for the mission and each Sub-mission (FR-43)")

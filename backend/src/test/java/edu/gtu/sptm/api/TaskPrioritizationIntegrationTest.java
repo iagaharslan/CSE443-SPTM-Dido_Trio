@@ -32,7 +32,7 @@ class TaskPrioritizationIntegrationTest extends ApiIntegrationTestBase {
     void quadrantIsSuggestedFromDueDateUntilTheUserOverridesIt() throws Exception {   // FR-25, FR-26
         Session s = signUpWithMission();
         JsonNode soon = createTask(s, """
-                {"title":"Exam","dueAt":"%s"}""".formatted(inDays(1)));
+                {"title":"Exam","estimatedEffortMinutes":60,"dueAt":"%s"}""".formatted(inDays(1)));
         assertThat(soon.get("quadrant").asText()).isEqualTo("Q1_URGENT_IMPORTANT");
         UUID id = UUID.fromString(soon.get("id").asText());
 
@@ -75,7 +75,7 @@ class TaskPrioritizationIntegrationTest extends ApiIntegrationTestBase {
     void suggestEndpointSavesNothing() throws Exception {   // FR-25
         Session s = signUpWithMission();
         postJson(s, "/api/v1/tasks/suggest-quadrant", """
-                {"dueAt":"%s","estimatedEffortMinutes":30}""".formatted(inDays(1)))
+                {"dueAt":"%s","estimatedEffortMinutes":45}""".formatted(inDays(1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.quadrant").value("Q1_URGENT_IMPORTANT"))
                 .andExpect(jsonPath("$.reason").value("DUE_SOON"));
@@ -139,11 +139,11 @@ class TaskPrioritizationIntegrationTest extends ApiIntegrationTestBase {
     void matrixGroupsOpenTasksIntoAllFourQuadrants() throws Exception {   // FR-24
         Session s = signUpWithMission();
         UUID parent = task(s, """
-                {"title":"Exam","dueAt":"%s"}""".formatted(inDays(1)));
+                {"title":"Exam","estimatedEffortMinutes":60,"dueAt":"%s"}""".formatted(inDays(1)));
         task(s, """
-                {"title":"Revise notes","parentId":"%s","dueAt":"%s"}""".formatted(parent, inDays(1)));
+                {"title":"Revise notes","estimatedEffortMinutes":60,"parentId":"%s","dueAt":"%s"}""".formatted(parent, inDays(1)));
         task(s, """
-                {"title":"Read","dueAt":"%s"}""".formatted(inDays(10)));
+                {"title":"Read","estimatedEffortMinutes":60,"dueAt":"%s"}""".formatted(inDays(10)));
         task(s, """
                 {"title":"Done already","status":"COMPLETED"}""");
         UUID archived = task(s, """

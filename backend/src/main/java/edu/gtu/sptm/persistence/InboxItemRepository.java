@@ -11,6 +11,11 @@ public interface InboxItemRepository extends JpaRepository<InboxItem, UUID> {
 
     Optional<InboxItem> findByIdAndUserIdAndDeletedAtIsNull(UUID id, UUID userId);
 
+    /** Includes tombstones: used to tell an idempotent re-send (NFR-7) from a new row. */
+    Optional<InboxItem> findByIdAndUserId(UUID id, UUID userId);
+
+    List<InboxItem> findByUserIdAndDeletedAtIsNullOrderByCapturedAtAsc(UUID userId);
+
     /** UC-11 step 2: unprocessed items, oldest first. */
     List<InboxItem> findByUserIdAndProcessedFalseAndDeletedAtIsNullOrderByCapturedAtAsc(UUID userId);
 

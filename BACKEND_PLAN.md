@@ -67,7 +67,7 @@ Senkronizasyon tasarımı (FR-50/51, NFR-7, NFR-10):
 - [x] İstemci `version` gönderirse eski sürüm → 409 (iki cihaz çakışması)
 - [x] `Clock` bean'i, `default_batch_fetch_size: 50` (liste yanıtlarında N+1 önlemi)
 - [x] Testler: 6 domain + 27 HTTP entegrasyon testi (toplam 92 test, satır kapsamı %91.7)
-- Açık konular: önerilen aciliyet task kaydedilirken hesaplanır, zaman geçtikçe kendiliğinden güncellenmez (Gün 6 scheduler'ı yenileyebilir). Status değişimi → Achievement Gün 5'te.
+- Gün 6'da tamamlandı: önerilen aciliyet zamanla güncellenir (`UrgencyRefresher`). Quadrant kuralı ve arşiv/silme davranışı sonradan SDD'ye göre değişti (Gün 6).
 
 Plan:
 
@@ -80,31 +80,30 @@ Plan:
 - Reminder'lar: göreli/mutlak (FR-47)
 - `GET /next-actions` context'e göre gruplanmış (FR-32)
 
-## Gün 5 – GTD + ilerleme + Dashboard (FR-29–35, FR-42–46)
+## Gün 5 – GTD + ilerleme + Dashboard (FR-29–35, FR-42–46) ✅
 
-- `POST /inbox`, `GET /inbox`, `POST /inbox/{id}/process` {TASK | SOMEDAY | TRASH} (FR-29–31)
-- Status değişimi → Achievement kaydı (FR-45), `GET /achievements`
-- Timer: `POST /tasks/{id}/timer/start|stop`, `POST /tasks/{id}/time-entries` (FR-44)
-- `GET /reports?period=DAY|WEEK|MONTH&date=` (tamamlanan, sub-mission/context başına süre, trend; tek SQL ile < 3 sn, NFR-11)
-- Weekly Review: `POST /weekly-reviews` (başlat/devam et), `PATCH .../{id}` (adım + notlar), `POST .../{id}/complete`, `GET /weekly-reviews/current/agenda` (gecikmiş / 7 gün / ertelenmiş task'lar)
-- `GET /dashboard`: mission, bugünün next action'ları, bugünün appointment'ları, inbox sayısı (tek çağrı)
+- [x] Inbox: hızlı kayıt, işleme {TASK | SOMEDAY | TRASH}, sayaç
+- [x] Tamamlanan Task ve Sub-mission → Achievement (domain event), `GET /achievements`
+- [x] Timer (aynı anda tek) ve elle süre girişi, raporlar (DAY/WEEK/MONTH, kullanıcının saat dilimi)
+- [x] Weekly Review: başlat/sürdür, gündem, adım + not, tamamla
+- [x] `GET /dashboard` tek çağrı
 
-## Gün 6 – Hatırlatıcı + takvim + senkronizasyon (FR-36–41, FR-47–52)
+## Gün 6 – Hatırlatıcı + takvim + senkronizasyon (FR-36–41, FR-47–52) ✅
 
-- `ReminderScheduler` (@Scheduled, 30 sn): vadesi gelen reminder'lar → NotificationService (önce in-app, `GET /notifications`), haftalık review hatırlatması (FR-33, FR-48/49)
-- `CalendarProviderAdapter` arayüzü + **Google Calendar** adapter (OAuth, incremental sync token), diğerleri için ICS içe/dışa aktarma (NFR-21). Outlook adapter'ı zaman kalırsa yapılır.
-- `POST /calendar/accounts`, `POST /calendar/accounts/{id}/sync`, çakışma: `GET /appointments/conflicts`, `POST /appointments/{id}/resolve` {LOCAL|REMOTE} (FR-39)
-- `POST /appointments/{id}/follow-up-task` (FR-40), `GET /appointments?from&to`
-- Cihaz senkronizasyonu: `GET /sync?since=N` (değişiklikler + tombstone'lar), `POST /sync` (toplu upsert, idempotent)
-- `GET /export?format=json|csv` (FR-52)
+- [x] Reminder ve haftalık review hatırlatması (30 sn), `GET /notifications`, canlı akış (SSE)
+- [x] Google Calendar ve Outlook adapter'ları (OAuth + PKCE, artımlı senkron, çakışma, due date aktarımı), ICS içe/dışa aktarma
+- [x] Cihaz senkronizasyonu: `GET/POST /sync`, alan bazında birleştirme, commit sıralı imleç (`V3`)
+- [x] `GET /export?format=json|csv|ics`
+- [x] SDD ile kod arasındaki davranış farkları SDD'ye göre kapatıldı: FR-20 `cascade`, FR-43, quadrant kuralı, `LoginThrottle`, parola kuralı, `restoreVersion`
+- [ ] **Ekip:** Google Cloud / Microsoft Entra OAuth istemcisi açıp gerçek hesapla deneme (testler yerel sahte sunucuyla yapıldı)
 
 ## Gün 7 – Test, entegrasyon, teslim
 
-- Frontend ile uçtan uca entegrasyon: RAD'daki 5 senaryo (setUpMissionAndFirstTask, captureAndProcessIdea, syncMeetingAndFollowUp, sundayWeeklyReview, offlineUpdate)
-- JaCoCo ile kapsam ≥ %70 (NFR-14): eksik servis testleri
-- OpenAPI dokümanını dışa aktarma (`/v3/api-docs` → `docs/openapi.json`)
-- Docker image, README, demo verisi (seed)
-- Hata payı: Gün 4–6'dan kalanlar
+- [x] RAD'daki 5 senaryo API üzerinden: `RadScenarioIntegrationTest`
+- [x] 156 test geçiyor, satır kapsamı %94.5 (NFR-14 hedefi %70)
+- [x] `docs/openapi.json` (85 işlem), demo verisi (`demo` profili)
+- [x] Docker imajı PostgreSQL ile çalıştırılıp gerçek HTTP ile denendi: canlı bildirim, veritabanı kesintisi (503), düzgün kapanma
+- [ ] **Ekip:** frontend kodunu repoya push'layıp API'ye bağlama (kaynak kodu bu depoda yok)
 
 ---
 

@@ -12,5 +12,7 @@ public interface WeeklyReviewRepository extends JpaRepository<WeeklyReview, UUID
     /** The unfinished review that the User can resume. */
     Optional<WeeklyReview> findByUserIdAndCompletedAtIsNull(UUID userId);
 
+    Optional<WeeklyReview> findByIdAndUserId(UUID id, UUID userId);
+
     List<WeeklyReview> findByUserIdOrderByStartedAtDesc(UUID userId);
 }

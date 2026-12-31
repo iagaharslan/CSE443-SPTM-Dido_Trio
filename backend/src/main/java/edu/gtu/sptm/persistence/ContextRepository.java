@@ -25,6 +25,14 @@ public interface ContextRepository extends JpaRepository<Context, UUID> {
 
     Optional<Context> findByUserIdAndNameIgnoreCaseAndDeletedAtIsNull(UUID userId, String name);
 
+    /** Tasks that lose a tag must reach the other devices, so their version and sync_seq move (FR-51). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            update tasks set version = version + 1
+            where id in (select task_id from task_contexts where context_id = :contextId)
+            """, nativeQuery = true)
+    int touchTaggedTasks(UUID contextId);
+
     /** A removed Context no longer tags any Task (FR-28). */
     @Modifying
     @Query(value = "delete from task_contexts where context_id = :contextId", nativeQuery = true)

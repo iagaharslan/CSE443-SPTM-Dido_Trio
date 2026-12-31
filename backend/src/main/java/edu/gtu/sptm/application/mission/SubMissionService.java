@@ -6,11 +6,13 @@ import edu.gtu.sptm.application.mission.MissionDtos.SubMissionRequest;
 import edu.gtu.sptm.application.mission.MissionDtos.SubMissionResponse;
 import edu.gtu.sptm.common.error.ApiException;
 import edu.gtu.sptm.domain.enums.TaskStatus;
+import edu.gtu.sptm.domain.event.SubMissionCompletedEvent;
 import edu.gtu.sptm.domain.model.MissionStatement;
 import edu.gtu.sptm.domain.model.SubMission;
 import edu.gtu.sptm.persistence.MissionStatementRepository;
 import edu.gtu.sptm.persistence.SubMissionRepository;
 import edu.gtu.sptm.persistence.TaskRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,12 +35,14 @@ public class SubMissionService {
     private final SubMissionRepository subMissions;
     private final MissionStatementRepository missions;
     private final TaskRepository tasks;
+    private final ApplicationEventPublisher events;
 
     public SubMissionService(SubMissionRepository subMissions, MissionStatementRepository missions,
-                             TaskRepository tasks) {
+                             TaskRepository tasks, ApplicationEventPublisher events) {
         this.subMissions = subMissions;
         this.missions = missions;
         this.tasks = tasks;
+        this.events = events;
     }
 
     /** FR-9: all Sub-missions as a tree; siblings ordered by position. */
@@ -66,7 +70,7 @@ public class SubMissionService {
     }
 
     /**
-     * FR-10. A client-generated id that already exists for this User updates that row,
+     * FR-9. A client-generated id that already exists for this User updates that row,
      * so a re-sent offline change never creates a duplicate (NFR-7).
      */
     public Upserted<SubMissionResponse> create(UUID userId, SubMissionRequest request) {
@@ -76,7 +80,7 @@ public class SubMissionService {
                 if (existing.isDeleted()) {
                     throw ApiException.conflict("This Sub-mission was removed on another device");
                 }
-                apply(userId, existing, request, false);
+                publishIf(apply(userId, existing, request, false), existing);
                 subMissions.flush();
                 return new Upserted<>(toResponse(existing), false);
             }
@@ -93,13 +97,15 @@ public class SubMissionService {
         }
         sub.setUser(mission.getUser());
         sub.setMission(mission);
-        apply(userId, sub, request, true);
-        return new Upserted<>(toResponse(subMissions.saveAndFlush(sub)), true);
+        boolean completed = apply(userId, sub, request, true);
+        sub = subMissions.saveAndFlush(sub);
+        publishIf(completed, sub);
+        return new Upserted<>(toResponse(sub), true);
     }
 
     public SubMissionResponse update(UUID userId, UUID id, SubMissionRequest request) {
         SubMission sub = require(userId, id);
-        apply(userId, sub, request, false);
+        publishIf(apply(userId, sub, request, false), sub);
         subMissions.flush();
         return toResponse(sub);
     }
@@ -121,7 +127,14 @@ public class SubMissionService {
         sub.markDeleted();
     }
 
-    private void apply(UUID userId, SubMission sub, SubMissionRequest request, boolean creating) {
+    private void publishIf(boolean completed, SubMission sub) {
+        if (completed) {
+            events.publishEvent(new SubMissionCompletedEvent(sub));   // FR-45
+        }
+    }
+
+    /** @return true if the Sub-mission has just been completed */
+    private boolean apply(UUID userId, SubMission sub, SubMissionRequest request, boolean creating) {
         sub.setTitle(request.title().trim());
         sub.setDescription(blankToNull(request.description()));
 
@@ -132,6 +145,7 @@ public class SubMissionService {
         }
         boolean parentChanged = !Objects.equals(parentId(sub), request.parentId());
         sub.moveUnder(parent);   // FR-9: rejects cycles with 422
+        TaskStatus before = sub.getStatus();
 
         if (request.status() != null) {
             sub.setStatus(request.status());
@@ -143,6 +157,7 @@ public class SubMissionService {
         } else if (creating || parentChanged) {
             sub.setPosition(nextPosition(userId, request.parentId(), sub.getId()));
         }
+        return sub.getStatus() == TaskStatus.COMPLETED && before != TaskStatus.COMPLETED;
     }
 
     /** Appends at the end of the new sibling list. */
@@ -167,7 +182,7 @@ public class SubMissionService {
                 s.getPosition(), s.getVersion(), children);
     }
 
-    private static SubMissionResponse toResponse(SubMission s) {
+    public static SubMissionResponse toResponse(SubMission s) {
         return new SubMissionResponse(s.getId(), parentId(s), s.getTitle(), s.getDescription(), s.getStatus(),
                 s.getPosition(), s.getVersion(), s.getCreatedAt(), s.getUpdatedAt());
     }
