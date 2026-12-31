@@ -230,6 +230,11 @@ public class Task extends SyncableEntity {
         return item;
     }
 
+    /** Direct subtasks that count for this Task's progress: neither removed nor archived (FR-43). */
+    public List<Task> activeSubtasks() {
+        return subtasks.stream().filter(s -> !s.isDeleted() && !s.isArchived()).toList();
+    }
+
     public void addReminder(Reminder reminder) {
         reminders.add(reminder);
     }

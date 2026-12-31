@@ -32,6 +32,9 @@ public abstract class IntegrationTestBase {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("sptm.jwt.secret", () -> JWT_SECRET);
         registry.add("sptm.crypto.key", () -> CRYPTO_KEY);
+        // Tests start the jobs themselves, at a defined moment.
+        registry.add("sptm.jobs.enabled", () -> "false");
+        CalendarStub.register(registry);
     }
 
     private static String randomKey() {

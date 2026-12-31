@@ -51,6 +51,10 @@ public class CalendarAccount extends OwnedEntity {
     @Column(name = "sync_enabled", nullable = false)
     private boolean syncEnabled = true;
 
+    /** Code of the last failed synchronization, shown in the settings; null after a success. */
+    @Column(name = "last_error", length = 32)
+    private String lastError;
+
     @Column(name = "deadline_export_enabled", nullable = false)
     private boolean deadlineExportEnabled;
 }

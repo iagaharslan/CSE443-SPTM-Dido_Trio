@@ -3,7 +3,11 @@ package edu.gtu.sptm.common.error;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -18,6 +22,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -78,10 +83,49 @@ public class GlobalExceptionHandler {
         return build(ErrorCode.CONFLICT, "The request violates a data rule", req, Map.of());
     }
 
+    /** Two transactions of the same User blocked each other; PostgreSQL cancelled one. */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    ResponseEntity<ApiError> handleLockFailure(PessimisticLockingFailureException ex, HttpServletRequest req) {
+        return build(ErrorCode.CONFLICT, "Another change was being saved at the same time; try again", req, Map.of());
+    }
+
+    @ExceptionHandler({DataAccessResourceFailureException.class, CannotCreateTransactionException.class})
+    ResponseEntity<ApiError> handleDatabaseDown(Exception ex, HttpServletRequest req) {
+        log.error("Database unavailable on {}: {}", req.getRequestURI(), ex.getClass().getSimpleName());
+        return build(ErrorCode.SERVICE_UNAVAILABLE, "The service is temporarily unavailable; try again later",
+                req, Map.of());
+    }
+
+    /** The client closed an event stream; there is nobody left to answer. */
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    void handleClientGone(AsyncRequestNotUsableException ex) {
+        log.debug("Client disconnected");
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiError> handleUnexpected(Exception ex, HttpServletRequest req) {
+        if (isConnectionLost(ex)) {
+            return handleDatabaseDown(ex, req);
+        }
         log.error("Unexpected error on {}", req.getRequestURI(), ex);
         return build(ErrorCode.INTERNAL, "Unexpected server error", req, Map.of());
+    }
+
+    /**
+     * When the connection breaks in the middle of a transaction, Spring reports the failed rollback instead of the
+     * reason, so the cause has to be examined: SQLState 08 = connection, 57P = server shutting down.
+     */
+    static boolean isConnectionLost(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof SQLException sql) {
+                String state = sql.getSQLState();
+                if (state == null ? "Connection is closed".equals(sql.getMessage())   // HikariCP
+                        : state.startsWith("08") || state.startsWith("57P")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static ResponseEntity<ApiError> build(ErrorCode code, String message, HttpServletRequest req,

@@ -37,11 +37,11 @@ public class TimeEntry extends SyncableEntity {
     @Column(nullable = false)
     private boolean manual;
 
-    public static TimeEntry start(Task task) {
+    public static TimeEntry start(Task task, Instant now) {
         TimeEntry e = new TimeEntry();
         e.setUser(task.getUser());
         e.task = task;
-        e.startedAt = Instant.now();
+        e.startedAt = now;
         return e;
     }
 
@@ -63,9 +63,9 @@ public class TimeEntry extends SyncableEntity {
         return endedAt == null;
     }
 
-    public void stop() {
+    public void stop(Instant now) {
         if (isRunning()) {
-            endedAt = Instant.now();
+            endedAt = now.isBefore(startedAt) ? startedAt : now;
             durationSeconds = Duration.between(startedAt, endedAt).toSeconds();
         }
     }

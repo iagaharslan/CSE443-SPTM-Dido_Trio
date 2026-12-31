@@ -65,6 +65,17 @@ public class InboxItem extends SyncableEntity {
         this.source = source;
     }
 
+    /** Corrects the captured text; a processed item is history and stays as it is. */
+    public void edit(String newContent) {
+        if (processed) {
+            throw new IllegalStateException("Inbox Item is already processed");
+        }
+        if (newContent == null || newContent.isBlank()) {
+            throw new IllegalArgumentException("Inbox Item must not be empty");
+        }
+        this.content = newContent.trim();
+    }
+
     /** UC-11 step 4-5: records the decision and marks the item processed. */
     public void process(InboxOutcome decision, Task createdTask) {
         if (processed) {

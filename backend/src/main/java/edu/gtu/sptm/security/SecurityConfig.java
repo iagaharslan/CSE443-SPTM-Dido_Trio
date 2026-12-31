@@ -2,6 +2,7 @@ package edu.gtu.sptm.security;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import edu.gtu.sptm.config.SptmProperties;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -44,6 +45,8 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        // The end of an event stream is dispatched again without a token; the stream itself was authorized.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .anyRequest().hasRole("USER"))
                 .oauth2ResourceServer(rs -> rs

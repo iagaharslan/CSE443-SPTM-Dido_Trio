@@ -8,14 +8,14 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Filters and sort order of the Task list (FR-20, FR-22, FR-23); bound from query parameters.
+ * Filters and sort order of the Task list (FR-22, FR-23); bound from query parameters.
  * All filters are optional and combine with AND.
  *
  * @param subMissionId    only Tasks of this Sub-mission
  * @param noSubMission    true: only Tasks linked to the Mission Statement alone
  * @param contextId       only Tasks tagged with this Context
  * @param parentId        only the direct subtasks of this Task
- * @param includeSubtasks false (default): top-level Tasks only; true: subtasks too (FR-20)
+ * @param includeSubtasks false (default): top-level Tasks only; true: subtasks too
  * @param status          one or more Task Statuses
  * @param quadrant        one or more Quadrants
  * @param dueFrom         due at or after (inclusive)

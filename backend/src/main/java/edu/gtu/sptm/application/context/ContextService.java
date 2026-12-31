@@ -77,9 +77,10 @@ public class ContextService {
      * The Tasks themselves stay.
      */
     public void delete(UUID userId, UUID id) {
-        Context context = require(userId, id);
-        contexts.unlinkFromTasks(context.getId());
-        context.markDeleted();
+        require(userId, id);
+        contexts.touchTaggedTasks(id);
+        contexts.unlinkFromTasks(id);
+        require(userId, id).markDeleted();   // reloaded: the bulk update cleared the persistence context
     }
 
     private ContextResponse rename(UUID userId, Context context, String rawName) {
@@ -118,7 +119,7 @@ public class ContextService {
                 .orElseThrow(() -> ApiException.notFound("Context"));
     }
 
-    private static ContextResponse toResponse(Context c) {
+    public static ContextResponse toResponse(Context c) {
         return new ContextResponse(c.getId(), c.getName(), c.getVersion(), c.getCreatedAt(), c.getUpdatedAt());
     }
 }

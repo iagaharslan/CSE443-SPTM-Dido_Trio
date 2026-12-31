@@ -6,19 +6,20 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * Suggests the urgency of a Task from its due date and estimated effort (FR-25).
- * Importance cannot be derived from dates, so it is kept as given.
- * <p>
- * A Task is urgent when the time left before its due date, minus the effort it still
- * needs, is at most {@link #URGENCY_WINDOW}. Overdue Tasks are urgent; Tasks without a
- * due date are never urgent. Once the User picks a Quadrant, suggestions stop (FR-26).
+ * Suggests the Quadrant of a Task (FR-25). The client applies the same rule for instant feedback
+ * (SDD 3.2.3), so both sides must change together.
+ * <ul>
+ *   <li>Urgent: due within {@link #URGENCY_WINDOW}, or overdue. Without a due date never urgent.</li>
+ *   <li>Important: linked to a Sub-mission, or an effort of at least {@link #IMPORTANT_EFFORT_MINUTES}.</li>
+ * </ul>
+ * Once the User picks a Quadrant, suggestions stop (FR-26).
  */
 public final class QuadrantSuggestionPolicy {
 
-    /** Slack at or below which a Task counts as urgent. */
-    public static final Duration URGENCY_WINDOW = Duration.ofHours(48);
+    public static final Duration URGENCY_WINDOW = Duration.ofDays(2);
+    public static final int IMPORTANT_EFFORT_MINUTES = 45;
 
-    /** Why the suggestion was made; the client shows a localized hint for it (NFR-4). */
+    /** Why the urgency was suggested; the client shows a localized hint for it (NFR-4). */
     public enum Reason { NO_DUE_DATE, OVERDUE, DUE_SOON, NOT_DUE_SOON }
 
     public record Suggestion(Quadrant quadrant, Reason reason) {
@@ -27,16 +28,25 @@ public final class QuadrantSuggestionPolicy {
     private QuadrantSuggestionPolicy() {
     }
 
-    public static Suggestion suggest(boolean important, Instant dueAt, Integer effortMinutes, Instant now) {
+    public static Suggestion suggest(Instant dueAt, Integer effortMinutes, boolean linkedToSubMission, Instant now) {
+        return suggest(isImportant(effortMinutes, linkedToSubMission), dueAt, now);
+    }
+
+    /** For a User who already decided about the importance and only asks for the urgency. */
+    public static Suggestion suggest(boolean important, Instant dueAt, Instant now) {
+        Reason reason;
         if (dueAt == null) {
-            return new Suggestion(Quadrant.of(important, false), Reason.NO_DUE_DATE);
+            reason = Reason.NO_DUE_DATE;
+        } else if (!dueAt.isAfter(now)) {
+            reason = Reason.OVERDUE;
+        } else {
+            reason = dueAt.isAfter(now.plus(URGENCY_WINDOW)) ? Reason.NOT_DUE_SOON : Reason.DUE_SOON;
         }
-        if (!dueAt.isAfter(now)) {
-            return new Suggestion(Quadrant.of(important, true), Reason.OVERDUE);
-        }
-        Duration effort = Duration.ofMinutes(effortMinutes == null ? 0 : Math.max(0, effortMinutes));
-        Duration slack = Duration.between(now, dueAt).minus(effort);
-        boolean urgent = slack.compareTo(URGENCY_WINDOW) <= 0;
-        return new Suggestion(Quadrant.of(important, urgent), urgent ? Reason.DUE_SOON : Reason.NOT_DUE_SOON);
+        boolean urgent = reason == Reason.OVERDUE || reason == Reason.DUE_SOON;
+        return new Suggestion(Quadrant.of(important, urgent), reason);
+    }
+
+    static boolean isImportant(Integer effortMinutes, boolean linkedToSubMission) {
+        return linkedToSubMission || (effortMinutes != null && effortMinutes >= IMPORTANT_EFFORT_MINUTES);
     }
 }

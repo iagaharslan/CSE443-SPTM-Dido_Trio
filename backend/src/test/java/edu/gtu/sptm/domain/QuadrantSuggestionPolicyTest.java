@@ -20,40 +20,41 @@ class QuadrantSuggestionPolicyTest {
 
     private static final Instant NOW = Instant.parse("2026-12-18T09:00:00Z");
 
-    private static Suggestion suggest(boolean important, Duration untilDue, Integer effortMinutes) {
-        return QuadrantSuggestionPolicy.suggest(important, untilDue == null ? null : NOW.plus(untilDue),
-                effortMinutes, NOW);
+    private static Suggestion suggest(Duration untilDue, Integer effortMinutes, boolean subMission) {
+        return QuadrantSuggestionPolicy.suggest(untilDue == null ? null : NOW.plus(untilDue), effortMinutes,
+                subMission, NOW);
     }
 
     @Test
     void withoutDueDateTaskIsNotUrgent() {
-        assertThat(suggest(true, null, 600)).isEqualTo(new Suggestion(Quadrant.Q2_NOT_URGENT_IMPORTANT, Reason.NO_DUE_DATE));
-        assertThat(suggest(false, null, null).quadrant()).isEqualTo(Quadrant.Q4_NOT_URGENT_NOT_IMPORTANT);
+        assertThat(suggest(null, null, true)).isEqualTo(new Suggestion(Quadrant.Q2_NOT_URGENT_IMPORTANT, Reason.NO_DUE_DATE));
+        assertThat(suggest(null, null, false).quadrant()).isEqualTo(Quadrant.Q4_NOT_URGENT_NOT_IMPORTANT);
     }
 
     @Test
     void overdueTaskIsUrgent() {
-        assertThat(suggest(true, Duration.ofHours(-1), null))
+        assertThat(suggest(Duration.ofHours(-1), null, true))
                 .isEqualTo(new Suggestion(Quadrant.Q1_URGENT_IMPORTANT, Reason.OVERDUE));
-        assertThat(suggest(false, Duration.ZERO, null).quadrant()).isEqualTo(Quadrant.Q3_URGENT_NOT_IMPORTANT);
+        assertThat(suggest(Duration.ZERO, null, false).quadrant()).isEqualTo(Quadrant.Q3_URGENT_NOT_IMPORTANT);
     }
 
     @Test
-    void dueWithinTheWindowIsUrgentAndBoundaryIsInclusive() {
-        assertThat(suggest(true, Duration.ofHours(48), null).reason()).isEqualTo(Reason.DUE_SOON);
-        assertThat(suggest(true, Duration.ofHours(48).plusMinutes(1), null).reason()).isEqualTo(Reason.NOT_DUE_SOON);
+    void dueWithinTwoDaysIsUrgentAndBoundaryIsInclusive() {
+        assertThat(suggest(Duration.ofDays(2), null, true).reason()).isEqualTo(Reason.DUE_SOON);
+        assertThat(suggest(Duration.ofDays(2).plusMinutes(1), null, true).reason()).isEqualTo(Reason.NOT_DUE_SOON);
     }
 
     @Test
-    void largeEffortMakesAFarDueDateUrgent() {
-        // Due in 3 days, but 30 hours of work leave only 42 hours of slack.
-        assertThat(suggest(true, Duration.ofDays(3), 30 * 60).quadrant()).isEqualTo(Quadrant.Q1_URGENT_IMPORTANT);
-        assertThat(suggest(true, Duration.ofDays(3), 60).quadrant()).isEqualTo(Quadrant.Q2_NOT_URGENT_IMPORTANT);
+    void importantWhenLinkedToASubMissionOrWithEnoughEffort() {
+        Duration far = Duration.ofDays(9);
+        assertThat(suggest(far, 44, false).quadrant()).isEqualTo(Quadrant.Q4_NOT_URGENT_NOT_IMPORTANT);
+        assertThat(suggest(far, 45, false).quadrant()).isEqualTo(Quadrant.Q2_NOT_URGENT_IMPORTANT);
+        assertThat(suggest(far, null, true).quadrant()).isEqualTo(Quadrant.Q2_NOT_URGENT_IMPORTANT);
     }
 
     @Test
-    void negativeEffortIsIgnored() {
-        assertThat(suggest(true, Duration.ofDays(3), -5000).quadrant()).isEqualTo(Quadrant.Q2_NOT_URGENT_IMPORTANT);
+    void theUsersOwnImportanceIsKept() {
+        assertThat(QuadrantSuggestionPolicy.suggest(false, NOW, NOW).quadrant()).isEqualTo(Quadrant.Q3_URGENT_NOT_IMPORTANT);
     }
 
     @Test

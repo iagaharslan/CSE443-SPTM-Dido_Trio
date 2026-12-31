@@ -8,6 +8,7 @@ import edu.gtu.sptm.application.auth.AuthDtos.RegisterRequest;
 import edu.gtu.sptm.application.auth.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -41,8 +42,9 @@ public class AuthController {
     @Operation(summary = "Log in with e-mail and password (FR-2, FR-3)")
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request,
-                              @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent) {
-        return auth.login(request, userAgent);
+                              @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent,
+                              HttpServletRequest http) {
+        return auth.login(request, userAgent, http.getRemoteAddr());
     }
 
     @Operation(summary = "Exchange a refresh token for a new token pair")

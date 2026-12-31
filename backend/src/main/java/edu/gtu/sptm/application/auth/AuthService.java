@@ -35,18 +35,20 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokens;
     private final UserService userService;
+    private final LoginThrottle throttle;
     /** Compared against when the e-mail is unknown, so both cases take the same time. */
     private final String dummyHash;
 
     public AuthService(UserRepository users, PreferencesRepository preferences,
                        RefreshTokenRepository refreshTokens, PasswordEncoder passwordEncoder,
-                       TokenService tokens, UserService userService) {
+                       TokenService tokens, UserService userService, LoginThrottle throttle) {
         this.users = users;
         this.preferences = preferences;
         this.refreshTokens = refreshTokens;
         this.passwordEncoder = passwordEncoder;
         this.tokens = tokens;
         this.userService = userService;
+        this.throttle = throttle;
         this.dummyHash = passwordEncoder.encode("timing-equalizer");
     }
 
@@ -71,12 +73,15 @@ public class AuthService {
         return issueTokens(user, UUID.randomUUID(), deviceName(req.deviceName(), fallbackDevice));
     }
 
-    public AuthResponse login(LoginRequest req, String fallbackDevice) {
+    public AuthResponse login(LoginRequest req, String fallbackDevice, String ip) {
+        throttle.check(req.email(), ip);
         User user = users.findByEmail(req.email().trim()).orElse(null);
         boolean passwordOk = passwordEncoder.matches(req.password(), user != null ? user.getPasswordHash() : dummyHash);
         if (user == null || !passwordOk) {
+            throttle.failed(req.email(), ip);
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS, BAD_CREDENTIALS);
         }
+        throttle.succeeded(req.email(), ip);
         return issueTokens(user, UUID.randomUUID(), deviceName(req.deviceName(), fallbackDevice));
     }
 

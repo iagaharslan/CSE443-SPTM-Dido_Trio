@@ -6,12 +6,14 @@ import edu.gtu.sptm.application.user.UserDtos.PreferencesDto;
 import edu.gtu.sptm.application.user.UserDtos.UpdateProfileRequest;
 import edu.gtu.sptm.common.error.ApiException;
 import edu.gtu.sptm.common.error.ErrorCode;
+import edu.gtu.sptm.domain.event.ReviewTimeChangedEvent;
 import edu.gtu.sptm.domain.model.Preferences;
 import edu.gtu.sptm.domain.model.User;
 import edu.gtu.sptm.persistence.MissionStatementRepository;
 import edu.gtu.sptm.persistence.PreferencesRepository;
 import edu.gtu.sptm.persistence.RefreshTokenRepository;
 import edu.gtu.sptm.persistence.UserRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,15 +33,17 @@ public class UserService {
     private final MissionStatementRepository missions;
     private final RefreshTokenRepository refreshTokens;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher events;
 
     public UserService(UserRepository users, PreferencesRepository preferences,
                        MissionStatementRepository missions, RefreshTokenRepository refreshTokens,
-                       PasswordEncoder passwordEncoder) {
+                       PasswordEncoder passwordEncoder, ApplicationEventPublisher events) {
         this.users = users;
         this.preferences = preferences;
         this.missions = missions;
         this.refreshTokens = refreshTokens;
         this.passwordEncoder = passwordEncoder;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -51,6 +55,7 @@ public class UserService {
         User user = require(userId);
         user.setName(request.name().trim());
         user.setTimeZone(validZone(request.timeZone()));
+        events.publishEvent(new ReviewTimeChangedEvent(userId));
         return toMe(user);
     }
 
@@ -85,6 +90,7 @@ public class UserService {
         p.setWeeklyReviewDay(dto.weeklyReviewDay());
         p.setWeeklyReviewTime(dto.weeklyReviewTime());
         p.setNotificationsEnabled(dto.notificationsEnabled());
+        events.publishEvent(new ReviewTimeChangedEvent(userId));
         return toDto(p);
     }
 
@@ -101,6 +107,12 @@ public class UserService {
         } catch (DateTimeException e) {
             throw ApiException.validation(Map.of("timeZone", "is not a valid IANA time zone, e.g. Europe/Istanbul"));
         }
+    }
+
+    /** Days, weeks and "today" are always those of the User, not of the server. */
+    @Transactional(readOnly = true)
+    public ZoneId zoneOf(UUID userId) {
+        return ZoneId.of(require(userId).getTimeZone());
     }
 
     private User require(UUID userId) {

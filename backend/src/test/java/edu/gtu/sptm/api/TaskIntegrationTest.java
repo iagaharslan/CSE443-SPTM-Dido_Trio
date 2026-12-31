@@ -254,4 +254,45 @@ class TaskIntegrationTest extends ApiIntegrationTestBase {
         postJson(s, "/api/v1/tasks/" + task + "/archive", "").andExpect(status().isOk());
         deleteJson(s, "/api/v1/sub-missions/" + career).andExpect(status().isNoContent());
     }
+
+    @Test
+    void theUserMayKeepTheSubtasks() throws Exception {   // FR-20
+        Session s = signUpWithMission();
+        UUID root = createTaskId(s, "root");
+        UUID middle = child(s, "middle", root);
+        UUID leaf = child(s, "leaf", middle);
+
+        postJson(s, "/api/v1/tasks/" + middle + "/archive?cascade=false", "").andExpect(status().isOk());
+        getJson(s, "/api/v1/tasks/" + leaf)
+                .andExpect(jsonPath("$.archived").value(false))
+                .andExpect(jsonPath("$.parentId").value(root.toString()));
+
+        deleteJson(s, "/api/v1/tasks/" + root + "?cascade=false").andExpect(status().isNoContent());
+        getJson(s, "/api/v1/tasks/" + root).andExpect(status().isNotFound());
+        getJson(s, "/api/v1/tasks/" + leaf)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.parentId").doesNotExist());
+    }
+
+    @Test
+    void aParentShowsTheProgressOfItsSubtasks() throws Exception {   // FR-43
+        Session s = signUpWithMission();
+        UUID root = createTaskId(s, "root");
+        getJson(s, "/api/v1/tasks/" + root).andExpect(jsonPath("$.progressPercent").doesNotExist());
+        UUID first = child(s, "first", root);
+        child(s, "second", root);
+        UUID third = child(s, "third", root);
+        patchJson(s, "/api/v1/tasks/" + first, "{\"status\":\"COMPLETED\"}").andExpect(status().isOk());
+        postJson(s, "/api/v1/tasks/" + third + "/archive", "").andExpect(status().isOk());
+
+        getJson(s, "/api/v1/tasks/" + root)
+                .andExpect(jsonPath("$.subtaskCount").value(2))
+                .andExpect(jsonPath("$.completedSubtaskCount").value(1))
+                .andExpect(jsonPath("$.progressPercent").value(50));
+    }
+
+    private UUID child(Session s, String title, UUID parent) throws Exception {
+        return UUID.fromString(createTask(s, "{\"title\":\"%s\",\"parentId\":\"%s\"}".formatted(title, parent))
+                .get("id").asText());
+    }
 }

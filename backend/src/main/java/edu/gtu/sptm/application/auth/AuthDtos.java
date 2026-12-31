@@ -1,5 +1,6 @@
 package edu.gtu.sptm.application.auth;
 
+import edu.gtu.sptm.application.user.PasswordRule;
 import edu.gtu.sptm.application.user.UserDtos.MeResponse;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
@@ -22,7 +23,8 @@ public final class AuthDtos {
     public record RegisterRequest(
             @NotBlank @Size(max = 100) String name,
             @NotBlank @Email @Size(max = 254) String email,
-            @NotBlank @Size(min = 8, max = 72) String password,
+            @NotBlank @Size(min = 8, max = 72)
+            @Pattern(regexp = PasswordRule.REGEX, message = PasswordRule.MESSAGE) String password,
             @AssertTrue(message = "consent is required") boolean acceptPrivacyPolicy,
             @Size(max = 64) String timeZone,
             @Pattern(regexp = "en|tr", message = "must be 'en' or 'tr'") String language,

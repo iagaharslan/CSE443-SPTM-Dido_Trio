@@ -1,6 +1,7 @@
 package edu.gtu.sptm.application.task;
 
 import edu.gtu.sptm.application.Upserted;
+import edu.gtu.sptm.application.task.TaskDtos.ChecklistItemInput;
 import edu.gtu.sptm.application.task.TaskDtos.ChecklistItemPatch;
 import edu.gtu.sptm.application.task.TaskDtos.ChecklistItemResponse;
 import edu.gtu.sptm.application.task.TaskDtos.ContextRef;
@@ -17,6 +18,9 @@ import edu.gtu.sptm.common.error.ApiException;
 import edu.gtu.sptm.domain.enums.Quadrant;
 import edu.gtu.sptm.domain.enums.ReminderKind;
 import edu.gtu.sptm.domain.enums.TaskStatus;
+import edu.gtu.sptm.domain.event.TaskCompletedEvent;
+import edu.gtu.sptm.domain.event.TaskRetiredEvent;
+import edu.gtu.sptm.domain.model.Appointment;
 import edu.gtu.sptm.domain.model.ChecklistItem;
 import edu.gtu.sptm.domain.model.Context;
 import edu.gtu.sptm.domain.model.MissionStatement;
@@ -28,6 +32,9 @@ import edu.gtu.sptm.persistence.ContextRepository;
 import edu.gtu.sptm.persistence.MissionStatementRepository;
 import edu.gtu.sptm.persistence.SubMissionRepository;
 import edu.gtu.sptm.persistence.TaskRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -63,7 +70,7 @@ import static edu.gtu.sptm.persistence.TaskSpecifications.withoutSubMission;
 
 /**
  * Control object of UC-5 Create Task and the task management use cases (RAD Table 6: CreateTaskControl):
- * CRUD and hierarchy (FR-12 .. FR-20), filtering and sorting (FR-22, FR-23), prioritization
+ * CRUD, hierarchy and archive (FR-12 .. FR-20), filtering and sorting (FR-22, FR-23), prioritization
  * (FR-24 .. FR-27), checklist (FR-17), reminders (FR-47) and Next Actions (FR-32).
  */
 @Service
@@ -79,19 +86,24 @@ public class TaskService {
     private final SubMissionRepository subMissions;
     private final ContextRepository contexts;
     private final Clock clock;
+    private final EntityManager entityManager;
+    private final ApplicationEventPublisher events;
 
     public TaskService(TaskRepository tasks, MissionStatementRepository missions, SubMissionRepository subMissions,
-                       ContextRepository contexts, Clock clock) {
+                       ContextRepository contexts, Clock clock, EntityManager entityManager,
+                       ApplicationEventPublisher events) {
         this.tasks = tasks;
         this.missions = missions;
         this.subMissions = subMissions;
         this.contexts = contexts;
         this.clock = clock;
+        this.entityManager = entityManager;
+        this.events = events;
     }
 
     // ---- Queries ----------------------------------------------------------------
 
-    /** FR-20, FR-22, FR-23. */
+    /** FR-22, FR-23. */
     @Transactional(readOnly = true)
     public List<TaskResponse> list(UUID userId, TaskQuery q) {
         Specification<Task> spec = ownedBy(userId).and(archived(Boolean.TRUE.equals(q.archived())));
@@ -187,9 +199,10 @@ public class TaskService {
     /** FR-25: the Quadrant the system would choose; nothing is saved. */
     @Transactional(readOnly = true)
     public SuggestQuadrantResponse suggestQuadrant(SuggestQuadrantRequest r) {
-        boolean important = r.important() == null || r.important();
-        QuadrantSuggestionPolicy.Suggestion s = QuadrantSuggestionPolicy.suggest(
-                important, r.dueAt(), r.estimatedEffortMinutes(), clock.instant());
+        QuadrantSuggestionPolicy.Suggestion s = r.important() != null
+                ? QuadrantSuggestionPolicy.suggest(r.important(), r.dueAt(), clock.instant())
+                : QuadrantSuggestionPolicy.suggest(r.dueAt(), r.estimatedEffortMinutes(),
+                        r.subMissionId() != null, clock.instant());
         return new SuggestQuadrantResponse(s.quadrant(), s.quadrant().isImportant(), s.quadrant().isUrgent(),
                 s.reason());
     }
@@ -207,29 +220,47 @@ public class TaskService {
                 if (existing.isDeleted()) {
                     throw ApiException.conflict("This Task was removed on another device");
                 }
-                checkVersion(existing, r.version());
-                applyReplace(userId, existing, r);
-                tasks.flush();
-                return new Upserted<>(toResponse(existing), false);
+                return new Upserted<>(replaceAndPublish(userId, existing, r), false);
             }
             if (tasks.existsById(r.id())) {
                 throw ApiException.conflict("Id is already in use");
             }
         }
+        return new Upserted<>(toResponse(insert(userId, r, null)), true);
+    }
+
+    /** FR-40: a new Task that keeps a link to the Appointment it follows up. */
+    public TaskResponse createFollowUp(UUID userId, TaskRequest r, Appointment appointment) {
+        return toResponse(insert(userId, r, appointment));
+    }
+
+    /** Creates a Task for another use case (Inbox processing) that needs the entity itself. */
+    public Task insert(UUID userId, TaskRequest r, Appointment followUpOf) {
         MissionStatement mission = missions.findByUserIdAndDeletedAtIsNull(userId)
                 .orElseThrow(() -> ApiException.businessRule("Define your Mission Statement before adding Tasks"));
         Task task = new Task(mission.getUser(), mission, r.title().trim());
         if (r.id() != null) {
             task.setId(r.id());
         }
-        applyReplace(userId, task, r);
-        return new Upserted<>(toResponse(tasks.saveAndFlush(task)), true);
+        task.setFollowUpOf(followUpOf);
+        boolean completed = applyReplace(userId, task, r);
+        task = tasks.saveAndFlush(task);
+        if (completed) {
+            events.publishEvent(new TaskCompletedEvent(task));
+        }
+        return task;
     }
 
     public TaskResponse replace(UUID userId, UUID id, TaskRequest r) {
-        Task task = require(userId, id);
+        return replaceAndPublish(userId, require(userId, id), r);
+    }
+
+    private TaskResponse replaceAndPublish(UUID userId, Task task, TaskRequest r) {
         checkVersion(task, r.version());
-        applyReplace(userId, task, r);
+        boolean completed = applyReplace(userId, task, r);
+        if (completed) {
+            events.publishEvent(new TaskCompletedEvent(task));
+        }
         tasks.flush();
         return toResponse(task);
     }
@@ -258,9 +289,7 @@ public class TaskService {
         if (p.dueAt() != null) {
             changeDueDate(task, p.dueAt());
         }
-        if (p.status() != null) {
-            task.changeStatus(p.status());
-        }
+        boolean completed = p.status() != null && task.changeStatus(p.status());
         if (p.nextAction() != null) {
             task.setNextAction(p.nextAction());
         }
@@ -268,18 +297,33 @@ public class TaskService {
             replaceContexts(userId, task, p.contextIds());
         }
         suggest(task);
+        if (completed) {
+            events.publishEvent(new TaskCompletedEvent(task));
+        }
         tasks.flush();
         return toResponse(task);
     }
 
-    /** Removes the Task with all its subtasks and reminders; tombstones stay for sync (FR-51). */
-    public void delete(UUID userId, UUID id) {
-        tombstone(require(userId, id));
+    /**
+     * Removes the Task and its reminders; tombstones stay for sync (FR-51).
+     *
+     * @param cascade the User's answer to "also the subtasks?" (FR-20); false moves the direct
+     *                subtasks up to this Task's parent
+     */
+    public void delete(UUID userId, UUID id, boolean cascade) {
+        Task task = require(userId, id);
+        if (!cascade) {
+            releaseSubtasks(task);
+        }
+        tombstone(task);
     }
 
-    /** FR-18: archiving a Task archives its subtasks too. */
-    public TaskResponse archive(UUID userId, UUID id) {
+    /** FR-18. For {@code cascade} see {@link #delete}. */
+    public TaskResponse archive(UUID userId, UUID id, boolean cascade) {
         Task task = require(userId, id);
+        if (!cascade) {
+            releaseSubtasks(task);
+        }
         archiveTree(task);
         tasks.flush();
         return toResponse(task);
@@ -309,6 +353,7 @@ public class TaskService {
     public ChecklistItemResponse addChecklistItem(UUID userId, UUID taskId, String text) {
         Task task = require(userId, taskId);
         ChecklistItem item = task.addChecklistItem(requireText("text", text));
+        touch(task);
         tasks.flush();
         return toResponse(item);
     }
@@ -330,6 +375,7 @@ public class TaskService {
             order.add(Math.min(p.position(), order.size()), item);
             renumber(order);
         }
+        touch(task);
         tasks.flush();
         return orderedChecklist(task).stream().map(TaskService::toResponse).toList();
     }
@@ -339,6 +385,7 @@ public class TaskService {
         ChecklistItem item = requireItem(task, itemId);
         task.getChecklist().remove(item);   // orphan removal deletes the row
         renumber(orderedChecklist(task));
+        touch(task);
     }
 
     // ---- Reminders (FR-47) ------------------------------------------------------
@@ -350,6 +397,15 @@ public class TaskService {
                     "minutesBeforeDue", "give either remindAt or minutesBeforeDue"));
         }
         Task task = require(userId, taskId);
+        if (r.id() != null) {
+            Reminder sent = task.getReminders().stream().filter(x -> x.getId().equals(r.id())).findFirst().orElse(null);
+            if (sent != null) {
+                if (sent.isDeleted()) {
+                    throw ApiException.conflict("This Reminder was removed on another device");
+                }
+                return toResponse(sent);
+            }
+        }
         Reminder reminder;
         if (r.remindAt() != null) {
             if (!r.remindAt().isAfter(clock.instant())) {
@@ -359,7 +415,11 @@ public class TaskService {
         } else {
             reminder = Reminder.relative(task, r.minutesBeforeDue());   // no due date → 422
         }
+        if (r.id() != null) {
+            reminder.setId(r.id());
+        }
         task.addReminder(reminder);
+        touch(task);
         tasks.flush();
         return toResponse(reminder);
     }
@@ -371,12 +431,25 @@ public class TaskService {
                 .findFirst()
                 .orElseThrow(() -> ApiException.notFound("Reminder"));
         reminder.markDeleted();
+        touch(task);
     }
 
     // ---- Helpers ----------------------------------------------------------------
 
-    /** PUT semantics: omitted optional fields are cleared; status, quadrant and nextAction are kept. */
-    private void applyReplace(UUID userId, Task task, TaskRequest r) {
+    /**
+     * Checklist items and reminders are separate rows: changing only them would leave the Task's
+     * version and sync_seq as they were, and other devices would not notice (FR-51).
+     */
+    private void touch(Task task) {
+        entityManager.lock(task, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+    }
+
+    /**
+     * PUT semantics: omitted optional fields are cleared; status, quadrant, nextAction and checklist are kept.
+     *
+     * @return true if the Task has just been completed
+     */
+    private boolean applyReplace(UUID userId, Task task, TaskRequest r) {
         task.setTitle(requireText("title", r.title()));
         task.setDescription(blankToNull(r.description()));
         task.setLocation(blankToNull(r.location()));
@@ -384,9 +457,7 @@ public class TaskService {
         task.setSubMission(r.subMissionId() == null ? null : resolveSubMission(userId, r.subMissionId()));
         task.moveUnder(r.parentId() == null ? null : resolveParent(userId, r.parentId()));   // cycle → 422
         changeDueDate(task, r.dueAt());
-        if (r.status() != null) {
-            task.changeStatus(r.status());
-        }
+        boolean completed = r.status() != null && task.changeStatus(r.status());
         if (r.nextAction() != null) {
             task.setNextAction(r.nextAction());
         }
@@ -396,12 +467,44 @@ public class TaskService {
         } else {
             suggest(task);
         }
+        if (r.checklist() != null) {
+            replaceChecklist(task, r.checklist());
+        }
+        return completed;
+    }
+
+    private void replaceChecklist(Task task, List<ChecklistItemInput> wanted) {
+        List<ChecklistItem> before = orderedChecklist(task);
+        Map<UUID, ChecklistItem> byId = new LinkedHashMap<>();
+        before.forEach(i -> byId.put(i.getId(), i));
+        boolean changed = before.size() != wanted.size();
+        List<ChecklistItem> after = new ArrayList<>();
+        for (ChecklistItemInput input : wanted) {
+            ChecklistItem item = input.id() == null ? null : byId.remove(input.id());
+            if (item == null) {
+                item = task.addChecklistItem(input.text().trim());
+                if (input.id() != null) {
+                    item.setId(input.id());
+                }
+                changed = true;
+            }
+            changed |= !item.getText().equals(input.text().trim()) || item.isDone() != input.done()
+                    || item.getPosition() != after.size();
+            item.setText(input.text().trim());
+            item.setDone(input.done());
+            after.add(item);
+        }
+        task.getChecklist().retainAll(after);   // orphan removal deletes the rows
+        renumber(after);
+        if (changed && !task.isNew()) {
+            touch(task);
+        }
     }
 
     /** FR-25: re-evaluated whenever due date or effort may have changed; ignored after an override. */
     private void suggest(Task task) {
-        task.applySuggestedQuadrant(QuadrantSuggestionPolicy.suggest(task.isImportant(), task.getDueAt(),
-                task.getEstimatedEffortMinutes(), clock.instant()).quadrant());
+        task.applySuggestedQuadrant(QuadrantSuggestionPolicy.suggest(task.getDueAt(),
+                task.getEstimatedEffortMinutes(), task.getSubMission() != null, clock.instant()).quadrant());
     }
 
     /** Relative reminders follow the due date; without a due date they are removed (FR-47). */
@@ -449,7 +552,13 @@ public class TaskService {
         }
     }
 
-    private static void tombstone(Task task) {
+    /** FR-20: the User keeps the subtasks, so they move one level up instead of losing their parent. */
+    private static void releaseSubtasks(Task task) {
+        task.getSubtasks().stream().filter(s -> !s.isDeleted()).forEach(s -> s.moveUnder(task.getParent()));
+        task.getSubtasks().clear();
+    }
+
+    private void tombstone(Task task) {
         for (Task sub : task.getSubtasks()) {
             if (!sub.isDeleted()) {
                 tombstone(sub);
@@ -457,15 +566,17 @@ public class TaskService {
         }
         task.getReminders().forEach(Reminder::markDeleted);
         task.markDeleted();
+        events.publishEvent(new TaskRetiredEvent(task));
     }
 
-    private static void archiveTree(Task task) {
+    private void archiveTree(Task task) {
         for (Task sub : task.getSubtasks()) {
             if (!sub.isDeleted()) {
                 archiveTree(sub);
             }
         }
         task.archive();
+        events.publishEvent(new TaskRetiredEvent(task));
     }
 
     private Task require(UUID userId, UUID id) {
@@ -523,7 +634,7 @@ public class TaskService {
         return list.stream().sorted(BY_DUE_THEN_CREATED).map(this::toResponse).toList();
     }
 
-    TaskResponse toResponse(Task t) {
+    public TaskResponse toResponse(Task t) {
         List<ContextRef> ctx = t.getContexts().stream()
                 .filter(c -> !c.isDeleted())
                 .map(c -> new ContextRef(c.getId(), c.getName()))
@@ -535,15 +646,18 @@ public class TaskService {
                 .sorted(Comparator.comparing(Reminder::getRemindAt))
                 .map(TaskService::toResponse)
                 .toList();
-        int subtaskCount = (int) t.getSubtasks().stream().filter(s -> !s.isDeleted() && !s.isArchived()).count();
+        List<Task> subtasks = t.activeSubtasks();
+        int done = (int) subtasks.stream().filter(s -> s.getStatus() == TaskStatus.COMPLETED).count();
+        Integer percent = subtasks.isEmpty() ? null : done * 100 / subtasks.size();
         Quadrant quadrant = t.getQuadrant();
         return new TaskResponse(t.getId(),
                 t.getSubMission() == null ? null : t.getSubMission().getId(),
                 t.getParent() == null ? null : t.getParent().getId(),
+                t.getFollowUpOf() == null ? null : t.getFollowUpOf().getId(),
                 t.getTitle(), t.getDescription(), t.getDueAt(), t.getLocation(), t.getEstimatedEffortMinutes(),
                 quadrant, quadrant.isImportant(), quadrant.isUrgent(), t.isQuadrantOverridden(),
                 t.getStatus(), t.isNextAction(), t.isArchived(), t.getArchivedAt(), t.getCompletedAt(),
-                ctx, checklist, reminders, subtaskCount, t.getVersion(), t.getCreatedAt(), t.getUpdatedAt());
+                ctx, checklist, reminders, subtasks.size(), done, percent, t.getVersion(), t.getCreatedAt(), t.getUpdatedAt());
     }
 
     private static ChecklistItemResponse toResponse(ChecklistItem i) {

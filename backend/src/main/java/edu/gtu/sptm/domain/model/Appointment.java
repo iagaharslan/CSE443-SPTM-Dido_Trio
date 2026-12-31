@@ -11,10 +11,9 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.UUID;
 
 /** A calendar event synchronized with an external calendar (FR-37). */
 @Entity
@@ -60,10 +59,36 @@ public class Appointment extends SyncableEntity {
     @Column(name = "locally_modified", nullable = false)
     private boolean locallyModified;
 
-    /** FR-39: the remote version, kept while the User decides which one to keep. */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "conflict_remote", columnDefinition = "jsonb")
+    /** Idempotency key for creating the event at the provider (NFR-7). */
+    @Column(name = "push_key")
+    private UUID pushKey;
+
+    /** FR-39: the remote version as JSON, kept (encrypted) while the User decides which one to keep. */
+    @Column(name = "conflict_remote", columnDefinition = "text")
+    @Convert(converter = EncryptedString.class)
     private String conflictRemote;
+
+    public Appointment(User user) {
+        setUser(user);
+    }
+
+    public void schedule(Instant start, Instant end) {
+        if (end.isBefore(start)) {
+            throw new IllegalArgumentException("An Appointment cannot end before it starts");
+        }
+        this.startAt = start;
+        this.endAt = end;
+    }
+
+    /** Marks a change of the User that the calendar provider does not know yet (FR-37). */
+    public void changedLocally() {
+        if (calendarAccount != null) {
+            locallyModified = true;
+            if (externalId == null && pushKey == null) {
+                pushKey = UUID.randomUUID();
+            }
+        }
+    }
 
     public boolean hasConflict() {
         return conflictRemote != null;

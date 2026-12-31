@@ -22,6 +22,11 @@ spring:
         default_batch_fetch_size: 50
   flyway:
     enabled: true
+  task:
+    scheduling:
+      pool:
+        # A slow calendar provider must not delay reminders.
+        size: 4
   jackson:
     serialization:
       write-dates-as-timestamps: false
@@ -55,3 +60,22 @@ sptm:
     key: ${SPTM_CRYPTO_KEY:}
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000,tauri://localhost,capacitor://localhost}
+  calendar:
+    # Optional: OAuth clients of the team (FR-36). Empty = the provider cannot be connected.
+    google:
+      client-id: ${SPTM_GOOGLE_CLIENT_ID:}
+      client-secret: ${SPTM_GOOGLE_CLIENT_SECRET:}
+      auth-url: https://accounts.google.com/o/oauth2/v2/auth
+      token-url: https://oauth2.googleapis.com/token
+      api-url: https://www.googleapis.com/calendar/v3
+    outlook:
+      client-id: ${SPTM_OUTLOOK_CLIENT_ID:}
+      client-secret: ${SPTM_OUTLOOK_CLIENT_SECRET:}
+      auth-url: https://login.microsoftonline.com/common/oauth2/v2.0/authorize
+      token-url: https://login.microsoftonline.com/common/oauth2/v2.0/token
+      api-url: https://graph.microsoft.com/v1.0
+  jobs:
+    # Set to false on servers that only answer API requests.
+    enabled: ${SPTM_JOBS_ENABLED:true}
+    reminders-interval: 30s
+    calendar-interval: 5m
