@@ -1,0 +1,11 @@
+{
+  "title": "Dido Trio — Smart Personal Task Manager",
+  "description": "Smart Personal Task Manager integrating Stephen Covey's 7 Habits and David Allen's Getting Things Done (GTD).",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
